@@ -1,0 +1,47 @@
+package app.pulse.homelab
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import app.pulse.homelab.data.AppDb
+import app.pulse.homelab.data.SecretStore
+import app.pulse.homelab.data.SettingsRepository
+import app.pulse.homelab.net.HostKeyPins
+import app.pulse.homelab.net.NetworkInfo
+
+class PulseApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}
+
+/** Hand-wired dependencies shared by the activity, widget and tile. */
+class AppContainer(context: Context) {
+    val db: AppDb = Room.databaseBuilder(context, AppDb::class.java, "pulse.db").build()
+    val settings = SettingsRepository(context)
+    val secrets = SecretStore(context)
+    val network = NetworkInfo(context)
+    val pins: HostKeyPins = PrefsHostKeyPins(context)
+    val keys = KeyManager(context, secrets)
+    val pc = PcController(settings, keys, pins, network)
+    val status = StatusChecker(context, db.servers(), settings)
+}
+
+val Context.container: AppContainer get() = (applicationContext as PulseApp).container
+
+private class PrefsHostKeyPins(context: Context) : HostKeyPins {
+    private val prefs = context.getSharedPreferences("host_pins", Context.MODE_PRIVATE)
+    override fun get(hostPort: String): String? = prefs.getString(hostPort, null)
+    override fun put(hostPort: String, keyBase64: String) {
+        prefs.edit().putString(hostPort, keyBase64).apply()
+    }
+    fun clear(hostPort: String) = prefs.edit().remove(hostPort).apply()
+}
+
+fun AppContainer.resetHostKey(host: String, port: Int) {
+    (pins as PrefsHostKeyPins).clear("$host:$port")
+}
