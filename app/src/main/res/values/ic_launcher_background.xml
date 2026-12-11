@@ -1,3 +1,4 @@
 <resources>
-    <color name="ic_launcher_background">#1E3A5F</color>
+    <!-- Follows the wallpaper palette, like the foreground -->
+    <color name="ic_launcher_background">@android:color/system_accent1_800</color>
 </resources>

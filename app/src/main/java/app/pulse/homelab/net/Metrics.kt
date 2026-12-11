@@ -20,8 +20,12 @@ data class Metrics(
         "↑${rate(txBps)}",
     ).joinToString(" · ") { it.replace(' ', NBSP) }
 
-    /** Tile-sized: `12% · 54 °C`. */
-    fun short(): String = listOfNotNull("${cpuPct.roundToInt()}%", tempC?.let { "$it °C" }).joinToString(" · ")
+    /** Tile-sized, no network: `CPU 12% · RAM 9.1/62 GB · 54 °C`. */
+    fun short(): String = listOfNotNull(
+        "CPU ${cpuPct.roundToInt()}%",
+        "RAM ${gb(memUsedKb)}/${gb(memTotalKb)} GB",
+        tempC?.let { "$it °C" },
+    ).joinToString(" · ") { it.replace(' ', NBSP) }
 
     companion object {
         /** Parses `cpu=12.3 mem_used=… mem_total=… temp=54 rx=… tx=…`; temp is optional, unknown keys ignored. */

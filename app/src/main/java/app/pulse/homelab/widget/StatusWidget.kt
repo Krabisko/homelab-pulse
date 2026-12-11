@@ -58,7 +58,8 @@ class StatusWidget : GlanceAppWidget() {
         val c = context.container
         provideContent {
             val snap by c.settings.lastStatus.collectAsState(StatusSnapshot())
-            GlanceTheme { Content(snap) }
+            val title by c.settings.settings.collectAsState(null)
+            GlanceTheme { Content(snap, title?.title ?: "Homelab") }
         }
     }
 }
@@ -67,7 +68,7 @@ private val UP = ColorProvider(Color(0xFF34A853))
 private val DOWN = ColorProvider(Color(0xFFE5484D))
 
 @Composable
-private fun Content(snap: StatusSnapshot) {
+private fun Content(snap: StatusSnapshot, title: String) {
     val servers = snap.entries
     Column(
         GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(24.dp).padding(12.dp),
@@ -75,7 +76,7 @@ private fun Content(snap: StatusSnapshot) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())) {
                 Text(
-                    "Homelab",
+                    title, maxLines = 1,
                     style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium),
                 )
                 Text(

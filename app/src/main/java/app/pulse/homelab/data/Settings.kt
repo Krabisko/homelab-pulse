@@ -22,6 +22,8 @@ enum class WakeMethod(val label: String) {
 }
 
 data class AppSettings(
+    /** Dashboard and widget title. */
+    val title: String = "Homelab",
     val refreshSeconds: Int = 30,
     // Wake-on-LAN broadcast, shared by every machine
     val wolBroadcast: String = "",
@@ -43,6 +45,7 @@ private val Context.dataStore by preferencesDataStore("settings")
 
 private object K {
     val refresh = intPreferencesKey("refresh_s")
+    val title = stringPreferencesKey("title")
     val wolBroadcast = stringPreferencesKey("pc_bcast")
     val wolPort = intPreferencesKey("pc_wol_port")
     val tileServer = longPreferencesKey("tile_server")
@@ -90,6 +93,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun save(s: AppSettings) {
         context.dataStore.edit { p ->
             p[K.refresh] = s.refreshSeconds
+            p[K.title] = s.title
             p[K.wolBroadcast] = s.wolBroadcast
             p[K.wolPort] = s.wolPort
             p[K.tileServer] = s.tileServerId
@@ -105,6 +109,7 @@ class SettingsRepository(private val context: Context) {
     private fun Preferences.toSettings(): AppSettings {
         val d = AppSettings()
         return AppSettings(
+            title = this[K.title]?.takeIf { it.isNotBlank() } ?: d.title,
             refreshSeconds = this[K.refresh] ?: d.refreshSeconds,
             wolBroadcast = this[K.wolBroadcast] ?: d.wolBroadcast,
             wolPort = this[K.wolPort] ?: d.wolPort,

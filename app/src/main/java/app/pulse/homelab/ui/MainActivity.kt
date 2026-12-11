@@ -14,7 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,8 +55,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) { if (!granted) ask.launch(LOCAL_NETWORK) }
 
                 // Material shared-axis X: forward slides in from the right, back reverses it.
-                val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-                val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                // Whole screens use the standard (non-bouncy) spring; the expressive overshoot reads as wobble at this size.
+                val spatial = MotionScheme.standard().defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                val fade = MotionScheme.standard().defaultEffectsSpec<Float>()
                 NavHost(
                     nav,
                     startDestination = "dashboard",

@@ -138,7 +138,7 @@ fun DashboardScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Homelab") },
+                title = { Text(state.settings.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 subtitle = { Text(subtitle(state, now)) },
                 actions = {
                     IconButton(onClick = onOpenHelp) {
@@ -302,8 +302,8 @@ private fun MetricsLine(metrics: Metrics?, short: Boolean = false) {
             Text(
                 if (short) it.short() else it.line(),
                 style = MaterialTheme.typography.bodySmall,
-                // The full line wraps on narrow cards instead of losing the network rates.
-                maxLines = if (short) 1 else 2,
+                // Wraps on narrow cards and tiles instead of losing values.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

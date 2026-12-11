@@ -42,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.glance.appwidget.updateAll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -54,11 +56,13 @@ import app.pulse.homelab.data.WakeMethod
 import app.pulse.homelab.resetHostKey
 import app.pulse.homelab.setup.SetupScripts
 import app.pulse.homelab.ui.icon
+import app.pulse.homelab.widget.StatusWidget
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var s by remember { mutableStateOf<AppSettings?>(null) }
     var wakeable by remember { mutableStateOf(emptyList<Server>()) }
@@ -72,7 +76,8 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
     val nicValid = cur == null || SetupScripts.validNic(cur.relayNic)
 
     fun save(back: Boolean) = scope.launch {
-        cur?.let { c.settings.save(it) }
+        cur?.let { c.settings.save(it.copy(title = it.title.trim().ifBlank { "Homelab" })) }
+        runCatching { StatusWidget().updateAll(context) } // the widget shows the title
         if (back) onBack() else snackbar.showSnackbar("Saved")
     }
 
@@ -97,6 +102,9 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Section("Dashboard")
+            Field("Title", cur.title, help = "Shown on the dashboard and the widget") {
+                update { copy(title = it.take(30)) }
+            }
             Segmented(DashboardLayout.entries, cur.layout, { it.label }) { update { copy(layout = it) } }
             Hint(
                 when (cur.layout) {
