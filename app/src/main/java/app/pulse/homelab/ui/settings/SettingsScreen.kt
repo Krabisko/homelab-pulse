@@ -175,7 +175,9 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             wakeKey?.let { k ->
+                // Without a MAC the line holds the <PC-MAC> placeholder, which breaks the server side.
                 KeyCard("Wake key → Proxmox (${cur.relaySshUser})", authorizedKeysLine(KeyRole.WAKE, cur, k),
+                    blocked = if (WakeOnLan.parseMac(cur.pcMac) == null) "Enter the PC's MAC address to copy this line." else null,
                     onRegenerate = { scope.launch { wakeKey = c.keys.regenerate(KeyRole.WAKE) } })
             }
             suspendKey?.let { k ->
@@ -286,7 +288,7 @@ private fun NumField(label: String, value: Int, modifier: Modifier, onChange: (I
 }
 
 @Composable
-private fun KeyCard(title: String, line: String, onRegenerate: () -> Unit) {
+private fun KeyCard(title: String, line: String, blocked: String? = null, onRegenerate: () -> Unit) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -303,18 +305,22 @@ private fun KeyCard(title: String, line: String, onRegenerate: () -> Unit) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
             }
             Spacer(Modifier.height(8.dp))
-            SelectionContainer {
-                Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            if (blocked == null) {
+                SelectionContainer {
+                    Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            } else {
+                Text(blocked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = {
+                FilledTonalButton(enabled = blocked == null, onClick = {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("authorized_keys", line))) }
                 }) {
                     Icon(painterResource(R.drawable.ic_content_copy), null, Modifier.height(18.dp))
                     Spacer(Modifier.width(6.dp)); Text("Copy")
                 }
-                FilledTonalButton(onClick = {
+                FilledTonalButton(enabled = blocked == null, onClick = {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, line)
                     context.startActivity(Intent.createChooser(send, null))
                 }) {
