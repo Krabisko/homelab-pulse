@@ -1,33 +1,30 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 
 package app.pulse.homelab.ui.settings
 
-import android.content.ClipData
-import android.content.Intent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,7 +33,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,52 +41,38 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.pulse.homelab.AppContainer
-import app.pulse.homelab.KeyRole
 import app.pulse.homelab.R
 import app.pulse.homelab.data.AppSettings
+import app.pulse.homelab.data.DashboardLayout
+import app.pulse.homelab.data.Server
 import app.pulse.homelab.data.WakeMethod
-import app.pulse.homelab.net.WakeOnLan
-import app.pulse.homelab.net.WakeRoute
 import app.pulse.homelab.resetHostKey
+import app.pulse.homelab.setup.SetupScripts
+import app.pulse.homelab.ui.icon
 import kotlinx.coroutines.launch
-
-/** The exact line to paste into ~/.ssh/authorized_keys for each key. */
-fun authorizedKeysLine(role: KeyRole, s: AppSettings, publicKey: String): String = when (role) {
-    KeyRole.WAKE ->
-        """restrict,command="sudo /usr/sbin/etherwake -i ${s.relayNic.ifBlank { "vmbr0" }} ${s.pcMac.ifBlank { "<PC-MAC>" }.uppercase()}" $publicKey"""
-    KeyRole.SUSPEND ->
-        """restrict,command="sudo /usr/bin/systemctl suspend" $publicKey"""
-}
 
 @Composable
 fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var s by remember { mutableStateOf<AppSettings?>(null) }
-    var wakeKey by remember { mutableStateOf<String?>(null) }
-    var suspendKey by remember { mutableStateOf<String?>(null) }
-    var testing by remember { mutableStateOf(false) }
+    var wakeable by remember { mutableStateOf(emptyList<Server>()) }
 
     LaunchedEffect(Unit) {
         s = c.settings.current()
-        wakeKey = c.keys.publicKey(KeyRole.WAKE)
-        suspendKey = c.keys.publicKey(KeyRole.SUSPEND)
+        wakeable = c.db.servers().getAll().filter { it.canWake }
     }
     val cur = s
-    val macValid = cur == null || cur.pcMac.isBlank() || WakeOnLan.parseMac(cur.pcMac) != null
+    // The NIC is written into the relay script, so it must be a plain interface name.
+    val nicValid = cur == null || SetupScripts.validNic(cur.relayNic)
 
     fun save(back: Boolean) = scope.launch {
-        cur?.let { c.settings.save(it.copy(pcMac = it.pcMac.trim().uppercase())) }
+        cur?.let { c.settings.save(it) }
         if (back) onBack() else snackbar.showSnackbar("Saved")
     }
 
@@ -99,7 +81,7 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text("Settings") },
                 navigationIcon = {
-                    IconButton(onClick = { if (macValid) save(back = true) else onBack() }) {
+                    IconButton(onClick = { if (nicValid) save(back = true) else onBack() }) {
                         Icon(painterResource(R.drawable.ic_arrow_back), "Back")
                     }
                 },
@@ -114,126 +96,109 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Section("Desktop PC")
-            Field("Name", cur.pcName) { update { copy(pcName = it) } }
-            Field("MAC address", cur.pcMac, placeholder = "AA:BB:CC:DD:EE:FF", error = !macValid,
-                help = if (macValid) "Needed for Wake-on-LAN" else "Use AA:BB:CC:DD:EE:FF") { update { copy(pcMac = it) } }
-            Field("IP address", cur.pcHost, placeholder = "192.168.1.50", keyboard = KeyboardType.Uri,
-                help = "Used for the on/off check and for suspend") { update { copy(pcHost = it.trim()) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field("SSH user", cur.pcSshUser, Modifier.weight(1f)) { update { copy(pcSshUser = it.trim()) } }
-                NumField("SSH port", cur.pcSshPort, Modifier.weight(0.6f)) { update { copy(pcSshPort = it) } }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field("Broadcast address", cur.pcBroadcast, Modifier.weight(1f), placeholder = "auto",
-                    keyboard = KeyboardType.Uri) { update { copy(pcBroadcast = it.trim()) } }
-                NumField("WOL port", cur.pcWolPort, Modifier.weight(0.6f)) { update { copy(pcWolPort = it) } }
+            Section("Dashboard")
+            Segmented(DashboardLayout.entries, cur.layout, { it.label }) { update { copy(layout = it) } }
+            Hint(
+                when (cur.layout) {
+                    DashboardLayout.TILES -> "Servers, VMs and network gear in separate groups of tiles."
+                    DashboardLayout.TREE -> "Each machine under the host it runs on. Set it with Runs on when you edit a machine."
+                },
+            )
+            NumField("Refresh every (seconds)", cur.refreshSeconds, Modifier.fillMaxWidth()) {
+                update { copy(refreshSeconds = it.coerceIn(5, 3600)) }
             }
 
             Section("Wake method")
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
-                val all = WakeMethod.entries
-                all.forEachIndexed { i, m ->
-                    ToggleButton(
-                        checked = cur.wakeMethod == m,
-                        onCheckedChange = { update { copy(wakeMethod = m) } },
-                        shapes = when (i) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            all.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text(m.label.substringBefore(" ").replace("Via", "Proxmox"), maxLines = 1) }
-                }
+            Segmented(WakeMethod.entries, cur.wakeMethod, { it.label.substringBefore(" ").replace("Via", "Relay") }) {
+                update { copy(wakeMethod = it) }
             }
-            Text(
+            Hint(
                 when (cur.wakeMethod) {
-                    WakeMethod.AUTO -> "On home Wi-Fi the phone broadcasts the magic packet itself. On VPN or mobile data it asks Proxmox to send it."
-                    WakeMethod.DIRECT -> "Always broadcast from the phone. Only works on the same LAN."
-                    WakeMethod.PROXMOX_SSH -> "Always ask Proxmox over SSH to run etherwake."
+                    WakeMethod.AUTO -> "On home Wi-Fi the phone broadcasts the magic packet itself. On VPN or mobile data it asks the relay to send it."
+                    WakeMethod.DIRECT -> "Always broadcast from the phone. Only works on the same network."
+                    WakeMethod.PROXMOX_SSH -> "Always ask the relay over SSH."
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Field("Broadcast address", cur.wolBroadcast, Modifier.weight(1f), placeholder = "auto",
+                    keyboard = KeyboardType.Uri) { update { copy(wolBroadcast = it.trim()) } }
+                NumField("WOL port", cur.wolPort, Modifier.weight(0.6f)) { update { copy(wolPort = it) } }
+            }
 
-            Section("Proxmox wake relay")
-            Field("Proxmox IP", cur.relayHost, placeholder = "192.168.1.2", keyboard = KeyboardType.Uri) {
+            Section("Wake relay")
+            Hint("An always-on Linux box (usually Proxmox) that wakes your PCs when you're away. See Setup and help.")
+            Field("Relay IP", cur.relayHost, placeholder = "192.168.1.2", keyboard = KeyboardType.Uri) {
                 update { copy(relayHost = it.trim()) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Field("SSH user", cur.relaySshUser, Modifier.weight(1f)) { update { copy(relaySshUser = it.trim()) } }
                 NumField("SSH port", cur.relaySshPort, Modifier.weight(0.6f)) { update { copy(relaySshPort = it) } }
             }
-            Field("Bridge / NIC on Proxmox", cur.relayNic, help = "The interface etherwake sends on, usually vmbr0") {
+            Field("Network interface on the relay", cur.relayNic, error = !nicValid,
+                help = if (nicValid) "The interface etherwake sends on, usually vmbr0" else "Letters, digits, . _ - only") {
                 update { copy(relayNic = it.trim()) }
             }
-
-            Section("SSH keys")
-            Text(
-                "Pulse made two keys on this phone. Paste each line into ~/.ssh/authorized_keys for the user on that machine. The command= part means the key can only do that one thing. See docs/SETUP.md for sudoers.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            wakeKey?.let { k ->
-                // Without a MAC the line holds the <PC-MAC> placeholder, which breaks the server side.
-                KeyCard("Wake key → Proxmox (${cur.relaySshUser})", authorizedKeysLine(KeyRole.WAKE, cur, k),
-                    blocked = if (WakeOnLan.parseMac(cur.pcMac) == null) "Enter the PC's MAC address to copy this line." else null,
-                    onRegenerate = { scope.launch { wakeKey = c.keys.regenerate(KeyRole.WAKE) } })
-            }
-            suspendKey?.let { k ->
-                KeyCard("Suspend key → PC (${cur.pcSshUser})", authorizedKeysLine(KeyRole.SUSPEND, cur, k),
-                    onRegenerate = { scope.launch { suspendKey = c.keys.regenerate(KeyRole.SUSPEND) } })
-            }
-
-            Section("Test & trust")
-            Button(
+            OutlinedButton(
                 onClick = {
-                    scope.launch {
-                        testing = true
-                        c.settings.save(cur.copy(pcMac = cur.pcMac.trim().uppercase()))
-                        val r = c.pc.wake(only = WakeRoute.RELAY)
-                        testing = false
-                        snackbar.showSnackbar(r.message)
-                    }
+                    c.resetHostKey(cur.relayHost, cur.relaySshPort)
+                    scope.launch { snackbar.showSnackbar("Relay host key forgotten. The next connection pins the new one.") }
                 },
-                enabled = !testing && cur.relayConfigured && cur.pcMac.isNotBlank() && macValid,
-                shapes = ButtonDefaults.shapes(),
+                enabled = cur.relayHost.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (testing) LoadingIndicator(Modifier.padding(end = 8.dp).height(20.dp))
-                Text("Send a wake through Proxmox now")
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        c.resetHostKey(cur.relayHost, cur.relaySshPort)
-                        scope.launch { snackbar.showSnackbar("Proxmox host key forgotten. Next connect pins the new one.") }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Reset Proxmox key") }
-                OutlinedButton(
-                    onClick = {
-                        c.resetHostKey(cur.pcHost, cur.pcSshPort)
-                        scope.launch { snackbar.showSnackbar("PC host key forgotten. Next connect pins the new one.") }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Reset PC key") }
-            }
+            ) { Text("Reset relay host key") }
 
-            Section("Status")
-            NumField("Refresh every (seconds)", cur.refreshSeconds, Modifier.fillMaxWidth()) {
-                update { copy(refreshSeconds = it.coerceIn(5, 3600)) }
+            Section("Quick Settings tile")
+            if (wakeable.isEmpty()) {
+                Hint("Add a machine with a MAC address to wake it from the tile.")
+            } else {
+                Hint("The tile wakes this machine.")
+                val selected = wakeable.firstOrNull { it.id == cur.tileServerId } ?: wakeable.first()
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    wakeable.forEach { m ->
+                        FilterChip(
+                            selected = m.id == selected.id,
+                            onClick = { update { copy(tileServerId = m.id) } },
+                            label = { Text(m.name) },
+                            leadingIcon = { Icon(painterResource(m.type.icon), null, Modifier.size(18.dp)) },
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(4.dp))
             Button(
                 onClick = { save(back = false) },
-                enabled = macValid,
+                enabled = nicValid,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text("Save") }
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { i, o ->
+            ToggleButton(
+                checked = selected == o,
+                onCheckedChange = { onSelect(o) },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text(label(o), maxLines = 1) }
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: String) {
+    AnimatedContent(text, label = "hint") {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -285,56 +250,4 @@ private fun NumField(label: String, value: Int, modifier: Modifier, onChange: (I
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,
     )
-}
-
-@Composable
-private fun KeyCard(title: String, line: String, blocked: String? = null, onRegenerate: () -> Unit) {
-    val clipboard = LocalClipboard.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var confirm by remember { mutableStateOf(false) }
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_key), contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall)
-            }
-            Spacer(Modifier.height(8.dp))
-            if (blocked == null) {
-                SelectionContainer {
-                    Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                }
-            } else {
-                Text(blocked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(enabled = blocked == null, onClick = {
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("authorized_keys", line))) }
-                }) {
-                    Icon(painterResource(R.drawable.ic_content_copy), null, Modifier.height(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Copy")
-                }
-                FilledTonalButton(enabled = blocked == null, onClick = {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, line)
-                    context.startActivity(Intent.createChooser(send, null))
-                }) {
-                    Icon(painterResource(R.drawable.ic_share), null, Modifier.height(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Share")
-                }
-                // Second tap within 3 s makes a new pair; you must then re-paste the line on the server.
-                OutlinedButton(onClick = {
-                    if (confirm) { confirm = false; onRegenerate() } else confirm = true
-                }) { Text(if (confirm) "Tap again" else "New key") }
-            }
-            if (confirm) {
-                LaunchedEffect(Unit) { kotlinx.coroutines.delay(3000); confirm = false }
-            }
-        }
-    }
 }

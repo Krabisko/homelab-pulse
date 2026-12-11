@@ -6,6 +6,7 @@ import android.service.quicksettings.TileService
 import android.widget.Toast
 import app.pulse.homelab.R
 import app.pulse.homelab.container
+import app.pulse.homelab.data.Server
 import app.pulse.homelab.net.Reach
 import app.pulse.homelab.net.Reachability
 import kotlinx.coroutines.CoroutineScope
@@ -31,30 +32,33 @@ class WakeTileService : TileService() {
         tile.subtitle = "Waking…"
         tile.updateTile()
         scope.launch {
-            val r = container.pc.wake()
+            val target = target() ?: return@launch
+            val r = container.pc.wake(target)
             Toast.makeText(this@WakeTileService, r.message, Toast.LENGTH_SHORT).show()
             qsTile?.apply { subtitle = if (r.ok) "Sent" else "Failed"; updateTile() }
         }
     }
 
+    /** The machine picked in Settings, or the first one with a MAC. */
+    private suspend fun target(): Server? {
+        val wakeable = container.db.servers().getAll().filter { it.canWake }
+        val id = container.settings.current().tileServerId
+        return wakeable.firstOrNull { it.id == id } ?: wakeable.firstOrNull()
+    }
+
     private suspend fun refreshState() {
-        val s = container.settings.current()
         val tile = qsTile ?: return
-        tile.label = s.pcName
         tile.icon = Icon.createWithResource(this, R.drawable.ic_power_settings_new)
-        if (!s.pcConfigured) {
+        val pc = target()
+        if (pc == null) {
+            tile.label = getString(R.string.tile_label)
             tile.state = Tile.STATE_UNAVAILABLE
             tile.subtitle = "Not set up"
             tile.updateTile()
             return
         }
-        if (s.pcHost.isBlank()) {
-            tile.state = Tile.STATE_INACTIVE
-            tile.subtitle = "Tap to wake"
-            tile.updateTile()
-            return
-        }
-        val up = Reachability.check(s.pcHost, s.pcSshPort, 1200) is Reach.Up
+        tile.label = pc.name
+        val up = Reachability.check(pc.host, pc.checkPort, 1200) is Reach.Up
         tile.state = if (up) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.subtitle = if (up) "On" else "Tap to wake"
         tile.updateTile()

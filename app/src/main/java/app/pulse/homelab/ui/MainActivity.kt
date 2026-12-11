@@ -3,11 +3,18 @@ package app.pulse.homelab.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,13 +30,22 @@ import app.pulse.homelab.container
 import app.pulse.homelab.ui.dashboard.DashboardScreen
 import app.pulse.homelab.ui.dashboard.DashboardViewModel
 import app.pulse.homelab.ui.edit.ServerEditScreen
+import app.pulse.homelab.ui.help.HelpScreen
 import app.pulse.homelab.ui.settings.SettingsScreen
 import app.pulse.homelab.ui.theme.PulseTheme
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Splash hands off with M3 emphasized-decelerate: the icon grows and fades into the dashboard.
+        splashScreen.setOnExitAnimationListener { view ->
+            view.animate().alpha(0f).scaleX(1.15f).scaleY(1.15f).setDuration(300L)
+                .setInterpolator(PathInterpolator(0.05f, 0.7f, 0.1f, 1f))
+                .withEndAction { view.remove() }
+                .start()
+        }
         val c = container
         setContent {
             PulseTheme {
@@ -38,7 +54,17 @@ class MainActivity : ComponentActivity() {
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
                 LaunchedEffect(Unit) { if (!granted) ask.launch(LOCAL_NETWORK) }
 
-                NavHost(nav, startDestination = "dashboard") {
+                // Material shared-axis X: forward slides in from the right, back reverses it.
+                val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                NavHost(
+                    nav,
+                    startDestination = "dashboard",
+                    enterTransition = { slideInHorizontally(spatial) { it / 4 } + fadeIn(fade) },
+                    exitTransition = { slideOutHorizontally(spatial) { -it / 4 } + fadeOut(fade) },
+                    popEnterTransition = { slideInHorizontally(spatial) { -it / 4 } + fadeIn(fade) },
+                    popExitTransition = { slideOutHorizontally(spatial) { it / 4 } + fadeOut(fade) },
+                ) {
                     composable("dashboard") {
                         val vm = viewModel { DashboardViewModel(c) }
                         DashboardScreen(
@@ -48,14 +74,18 @@ class MainActivity : ComponentActivity() {
                             onAddServer = { nav.navigate("edit/-1") },
                             onEditServer = { nav.navigate("edit/$it") },
                             onOpenSettings = { nav.navigate("settings") },
+                            onOpenHelp = { nav.navigate("help") },
                         )
                     }
                     composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                         val id = entry.arguments?.getLong("id")?.takeIf { it >= 0 }
-                        ServerEditScreen(id, c.db.servers(), onDone = { nav.popBackStack() })
+                        ServerEditScreen(id, c, onDone = { nav.popBackStack() })
                     }
                     composable("settings") {
                         SettingsScreen(c, onBack = { nav.popBackStack() })
+                    }
+                    composable("help") {
+                        HelpScreen(c, onBack = { nav.popBackStack() })
                     }
                 }
             }

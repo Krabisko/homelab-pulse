@@ -28,7 +28,7 @@ class AppContainer(context: Context) {
     val pins: HostKeyPins = PrefsHostKeyPins(context)
     val keys = KeyManager(context, secrets)
     val pc = PcController(settings, keys, pins, network)
-    val status = StatusChecker(context, db.servers(), settings)
+    val status = StatusChecker(context, db.servers(), settings, keys, pins)
 }
 
 val Context.container: AppContainer get() = (applicationContext as PulseApp).container

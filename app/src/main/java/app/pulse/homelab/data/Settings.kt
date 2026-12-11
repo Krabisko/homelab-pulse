@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+
+enum class DashboardLayout(val label: String) { TILES("Tiles"), TREE("Host tree") }
 
 enum class WakeMethod(val label: String) {
     AUTO("Auto"),
@@ -20,23 +23,19 @@ enum class WakeMethod(val label: String) {
 
 data class AppSettings(
     val refreshSeconds: Int = 30,
-    // Desktop PC
-    val pcName: String = "Desktop",
-    val pcHost: String = "",
-    val pcMac: String = "",
-    val pcBroadcast: String = "",
-    val pcWolPort: Int = 9,
-    val pcSshUser: String = "pulsesleep",
-    val pcSshPort: Int = 22,
+    // Wake-on-LAN broadcast, shared by every machine
+    val wolBroadcast: String = "",
+    val wolPort: Int = 9,
     // Proxmox wake relay
     val relayHost: String = "",
     val relaySshUser: String = "pulsewake",
     val relaySshPort: Int = 22,
     val relayNic: String = "vmbr0",
     val wakeMethod: WakeMethod = WakeMethod.AUTO,
+    /** Machine the Quick Settings tile wakes; 0 means the first wakeable one. */
+    val tileServerId: Long = 0,
+    val layout: DashboardLayout = DashboardLayout.TILES,
 ) {
-    val pcConfigured get() = pcMac.isNotBlank()
-    val canSuspend get() = pcHost.isNotBlank() && pcSshUser.isNotBlank()
     val relayConfigured get() = relayHost.isNotBlank() && relaySshUser.isNotBlank()
 }
 
@@ -44,13 +43,10 @@ private val Context.dataStore by preferencesDataStore("settings")
 
 private object K {
     val refresh = intPreferencesKey("refresh_s")
-    val pcName = stringPreferencesKey("pc_name")
-    val pcHost = stringPreferencesKey("pc_host")
-    val pcMac = stringPreferencesKey("pc_mac")
-    val pcBroadcast = stringPreferencesKey("pc_bcast")
-    val pcWolPort = intPreferencesKey("pc_wol_port")
-    val pcSshUser = stringPreferencesKey("pc_ssh_user")
-    val pcSshPort = intPreferencesKey("pc_ssh_port")
+    val wolBroadcast = stringPreferencesKey("pc_bcast")
+    val wolPort = intPreferencesKey("pc_wol_port")
+    val tileServer = longPreferencesKey("tile_server")
+    val layout = stringPreferencesKey("layout")
     val relayHost = stringPreferencesKey("relay_host")
     val relaySshUser = stringPreferencesKey("relay_user")
     val relaySshPort = intPreferencesKey("relay_port")
@@ -66,7 +62,14 @@ data class StatusSnapshot(
     val entries: List<Entry> = emptyList(),
 ) {
     @Serializable
-    data class Entry(val name: String, val up: Boolean, val latencyMs: Long? = null, val isPc: Boolean = false)
+    data class Entry(
+        val name: String,
+        val up: Boolean,
+        val latencyMs: Long? = null,
+        val id: Long = 0,
+        val canWake: Boolean = false,
+        val canSuspend: Boolean = false,
+    )
 }
 
 class SettingsRepository(private val context: Context) {
@@ -87,13 +90,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun save(s: AppSettings) {
         context.dataStore.edit { p ->
             p[K.refresh] = s.refreshSeconds
-            p[K.pcName] = s.pcName
-            p[K.pcHost] = s.pcHost
-            p[K.pcMac] = s.pcMac
-            p[K.pcBroadcast] = s.pcBroadcast
-            p[K.pcWolPort] = s.pcWolPort
-            p[K.pcSshUser] = s.pcSshUser
-            p[K.pcSshPort] = s.pcSshPort
+            p[K.wolBroadcast] = s.wolBroadcast
+            p[K.wolPort] = s.wolPort
+            p[K.tileServer] = s.tileServerId
+            p[K.layout] = s.layout.name
             p[K.relayHost] = s.relayHost
             p[K.relaySshUser] = s.relaySshUser
             p[K.relaySshPort] = s.relaySshPort
@@ -106,13 +106,10 @@ class SettingsRepository(private val context: Context) {
         val d = AppSettings()
         return AppSettings(
             refreshSeconds = this[K.refresh] ?: d.refreshSeconds,
-            pcName = this[K.pcName] ?: d.pcName,
-            pcHost = this[K.pcHost] ?: d.pcHost,
-            pcMac = this[K.pcMac] ?: d.pcMac,
-            pcBroadcast = this[K.pcBroadcast] ?: d.pcBroadcast,
-            pcWolPort = this[K.pcWolPort] ?: d.pcWolPort,
-            pcSshUser = this[K.pcSshUser] ?: d.pcSshUser,
-            pcSshPort = this[K.pcSshPort] ?: d.pcSshPort,
+            wolBroadcast = this[K.wolBroadcast] ?: d.wolBroadcast,
+            wolPort = this[K.wolPort] ?: d.wolPort,
+            tileServerId = this[K.tileServer] ?: d.tileServerId,
+            layout = this[K.layout]?.let { n -> DashboardLayout.entries.firstOrNull { it.name == n } } ?: d.layout,
             relayHost = this[K.relayHost] ?: d.relayHost,
             relaySshUser = this[K.relaySshUser] ?: d.relaySshUser,
             relaySshPort = this[K.relaySshPort] ?: d.relaySshPort,

@@ -58,8 +58,7 @@ class StatusWidget : GlanceAppWidget() {
         val c = context.container
         provideContent {
             val snap by c.settings.lastStatus.collectAsState(StatusSnapshot())
-            val settings by c.settings.settings.collectAsState(null)
-            GlanceTheme { Content(snap, pcConfigured = settings?.pcConfigured == true) }
+            GlanceTheme { Content(snap) }
         }
     }
 }
@@ -68,9 +67,8 @@ private val UP = ColorProvider(Color(0xFF34A853))
 private val DOWN = ColorProvider(Color(0xFFE5484D))
 
 @Composable
-private fun Content(snap: StatusSnapshot, pcConfigured: Boolean) {
-    val pc = snap.entries.firstOrNull { it.isPc }
-    val servers = snap.entries.filterNot { it.isPc }
+private fun Content(snap: StatusSnapshot) {
+    val servers = snap.entries
     Column(
         GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(24.dp).padding(12.dp),
     ) {
@@ -91,27 +89,6 @@ private fun Content(snap: StatusSnapshot, pcConfigured: Boolean) {
         LazyColumn(GlanceModifier.defaultWeight()) {
             items(servers) { e -> Entry(e) }
         }
-        if (pcConfigured) {
-            Spacer(GlanceModifier.height(8.dp))
-            Row(
-                GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.secondaryContainer).cornerRadius(20.dp)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Dot(pc?.up == true)
-                Spacer(GlanceModifier.width(8.dp))
-                Text(
-                    pc?.name ?: "PC",
-                    style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 14.sp),
-                    modifier = GlanceModifier.defaultWeight(),
-                )
-                if (pc?.up == true) {
-                    Icon(R.drawable.ic_bedtime, "Suspend", actionRunCallback<PcAction>(actionParametersOf(PcAction.KIND to "suspend")))
-                } else {
-                    Icon(R.drawable.ic_power_settings_new, "Wake", actionRunCallback<PcAction>(actionParametersOf(PcAction.KIND to "wake")))
-                }
-            }
-        }
     }
 }
 
@@ -125,6 +102,14 @@ private fun Entry(e: StatusSnapshot.Entry) {
             if (e.up) "${e.latencyMs ?: 0} ms" else "down",
             style = TextStyle(color = if (e.up) GlanceTheme.colors.onSurfaceVariant else DOWN, fontSize = 12.sp),
         )
+        if (e.canWake) {
+            Spacer(GlanceModifier.width(8.dp))
+            if (e.up && e.canSuspend) {
+                Icon(R.drawable.ic_bedtime, "Suspend ${e.name}", actionRunCallback<PcAction>(actionParametersOf(PcAction.ID to e.id, PcAction.KIND to "suspend")))
+            } else if (!e.up) {
+                Icon(R.drawable.ic_power_settings_new, "Wake ${e.name}", actionRunCallback<PcAction>(actionParametersOf(PcAction.ID to e.id, PcAction.KIND to "wake")))
+            }
+        }
     }
 }
 
@@ -165,9 +150,10 @@ class RefreshAction : ActionCallback {
 class PcAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val c = context.container
+        val server = parameters[ID]?.let { c.db.servers().get(it) } ?: return
         val result = when (parameters[KIND]) {
-            "suspend" -> c.pc.suspend(waitForSleep = false)
-            else -> c.pc.wake()
+            "suspend" -> c.pc.suspend(server, waitForSleep = false)
+            else -> c.pc.wake(server)
         }
         withContext(Dispatchers.Main) { Toast.makeText(context, result.message, Toast.LENGTH_LONG).show() }
         c.status.checkAll()
@@ -175,5 +161,6 @@ class PcAction : ActionCallback {
 
     companion object {
         val KIND = ActionParameters.Key<String>("kind")
+        val ID = ActionParameters.Key<Long>("id")
     }
 }

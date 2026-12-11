@@ -32,12 +32,12 @@ class SshE2ETest {
         File(dir, "authorized_keys").writeText("""restrict,command="touch ${marker.absolutePath}" ${key.publicLine}""" + "\n")
 
         val pins = MemPins()
-        assertEquals(SshOutcome.Ok, Ssh.runForced("127.0.0.1", port!!, user, key.privateKey, pins))
+        assertEquals(SshOutcome.Ok(), Ssh.runForced("127.0.0.1", port!!, user, key.privateKey, pins))
         assertTrue("forced command should have run", marker.exists())
         assertEquals("host key pinned on first use", 1, pins.map.size)
 
         // Same pin again: still OK.
-        assertEquals(SshOutcome.Ok, Ssh.runForced("127.0.0.1", port, user, key.privateKey, pins))
+        assertEquals(SshOutcome.Ok(), Ssh.runForced("127.0.0.1", port, user, key.privateKey, pins))
 
         // Tampered pin: refused.
         pins.map.replaceAll { _, _ -> "AAAAC3NzaC1lZDI1NTE5AAAAIOZcm5l2fE0aB1nW3l0dGFtcGVyZWRrZXlibG9iMTIz" }
@@ -55,5 +55,13 @@ class SshE2ETest {
         val other = Ssh.generateKey("not-authorized")
         val rejected = Ssh.runForced("127.0.0.1", port, user, other.privateKey, MemPins())
         assertTrue("$rejected", rejected is SshOutcome.Failed && rejected.message.contains("authorized_keys"))
+    }
+
+    @Test fun stdoutComesBackAndCommandReachesTheServer() = runBlocking {
+        assumeTrue(port != null && dir != null)
+        val key = Ssh.generateKey("e2e")
+        File(dir, "authorized_keys").writeText("""restrict,command="echo got \"${'$'}SSH_ORIGINAL_COMMAND\"" ${key.publicLine}""" + "\n")
+        val o = Ssh.runForced("127.0.0.1", port!!, user, key.privateKey, MemPins(), command = "AA:BB:CC:DD:EE:FF")
+        assertEquals(SshOutcome.Ok("got AA:BB:CC:DD:EE:FF\n"), o)
     }
 }

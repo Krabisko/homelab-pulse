@@ -6,6 +6,7 @@ import app.pulse.homelab.ActionResult
 import app.pulse.homelab.AppContainer
 import app.pulse.homelab.data.AppSettings
 import app.pulse.homelab.data.Server
+import app.pulse.homelab.net.Metrics
 import app.pulse.homelab.net.Reach
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,21 +25,22 @@ enum class PcBusy { NONE, WAKING, SUSPENDING }
 data class DashboardState(
     val servers: List<Server> = emptyList(),
     val results: Map<Long, Reach> = emptyMap(),
-    val pc: Reach? = null,
+    val metrics: Map<Long, Metrics> = emptyMap(),
     val settings: AppSettings = AppSettings(),
     val checkedAtMillis: Long = 0,
     val refreshing: Boolean = false,
-    val pcBusy: PcBusy = PcBusy.NONE,
+    val busy: Map<Long, PcBusy> = emptyMap(),
 ) {
     val upCount get() = servers.count { results[it.id] is Reach.Up }
+    val computers get() = servers.filter { it.isComputer }
 }
 
 private data class Live(
     val results: Map<Long, Reach> = emptyMap(),
-    val pc: Reach? = null,
+    val metrics: Map<Long, Metrics> = emptyMap(),
     val checkedAtMillis: Long = 0,
     val refreshing: Boolean = false,
-    val pcBusy: PcBusy = PcBusy.NONE,
+    val busy: Map<Long, PcBusy> = emptyMap(),
 )
 
 class DashboardViewModel(private val c: AppContainer) : ViewModel() {
@@ -49,7 +51,7 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
 
     val state: StateFlow<DashboardState> =
         combine(c.db.servers().observeAll(), c.settings.settings, live) { servers, settings, l ->
-            DashboardState(servers, l.results, l.pc, settings, l.checkedAtMillis, l.refreshing, l.pcBusy)
+            DashboardState(servers, l.results, l.metrics, settings, l.checkedAtMillis, l.refreshing, l.busy)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardState())
 
     /** One round of checks; overlapping calls are skipped rather than queued. */
@@ -58,7 +60,7 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
         try {
             if (showIndicator) live.update { it.copy(refreshing = true) }
             val r = c.status.checkAll()
-            live.update { it.copy(results = r.servers, pc = r.pc, checkedAtMillis = r.checkedAtMillis, refreshing = false) }
+            live.update { it.copy(results = r.servers, metrics = r.metrics, checkedAtMillis = r.checkedAtMillis, refreshing = false) }
         } finally {
             live.update { it.copy(refreshing = false) }
             checkLock.unlock()
@@ -67,15 +69,15 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
 
     fun pullRefresh() = viewModelScope.launch { refresh(showIndicator = true) }
 
-    fun wake() = pcAction(PcBusy.WAKING) { c.pc.wake() }
-    fun suspendPc() = pcAction(PcBusy.SUSPENDING) { c.pc.suspend() }
+    fun wake(server: Server) = pcAction(server.id, PcBusy.WAKING) { c.pc.wake(server) }
+    fun suspendPc(server: Server) = pcAction(server.id, PcBusy.SUSPENDING) { c.pc.suspend(server) }
 
-    private fun pcAction(kind: PcBusy, block: suspend () -> ActionResult) {
-        if (live.value.pcBusy != PcBusy.NONE) return
+    private fun pcAction(id: Long, kind: PcBusy, block: suspend () -> ActionResult) {
+        if (live.value.busy.containsKey(id)) return
         viewModelScope.launch {
-            live.update { it.copy(pcBusy = kind) }
+            live.update { it.copy(busy = it.busy + (id to kind)) }
             val result = runCatching { block() }.getOrElse { ActionResult(false, it.message ?: "Failed") }
-            live.update { it.copy(pcBusy = PcBusy.NONE) }
+            live.update { it.copy(busy = it.busy - id) }
             _messages.emit(result)
             checkLock.withLock { } // let any in-flight check finish, then show fresh state
             refresh()

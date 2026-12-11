@@ -10,6 +10,7 @@ import app.pulse.homelab.net.WakeRoute
 import com.jcraft.jsch.JSch
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +29,19 @@ class NetLogicTest {
         assertNull(WakeOnLan.parseMac("00:1a:2b:3c:4d:5g"))
         assertNull(WakeOnLan.parseMac("00:1a-2b:3c:4d:5e")) // mixed separators
         assertNull(WakeOnLan.parseMac(""))
+    }
+
+    @Test fun formatsMacWithColons() {
+        assertEquals("00:1A:2B:3C:4D:5E", WakeOnLan.formatMac(WakeOnLan.parseMac("00-1a-2b-3c-4d-5e")!!))
+        assertEquals("00:1A:2B:3C:4D:5E", WakeOnLan.formatMac(WakeOnLan.parseMac("001a2b3c4d5e")!!))
+    }
+
+    @Test fun relayMustConfirmTheRequestedMac() {
+        val mac = "AA:BB:CC:DD:EE:FF"
+        assertTrue(PcController.relayResult("pulse-wake ok $mac\n", mac, "PC").ok)
+        // Old fixed-MAC relay line: exit 0, no output, possibly woke a different PC.
+        assertFalse(PcController.relayResult("", mac, "PC").ok)
+        assertFalse(PcController.relayResult("pulse-wake ok 11:22:33:44:55:66", mac, "PC").ok)
     }
 
     @Test fun magicPacketLayout() {
@@ -61,10 +75,10 @@ class NetLogicTest {
     }
 
     @Test fun suspendDropCountsAsSuccess() {
-        assertEquals(SshOutcome.Ok, Ssh.interpret(null, channelOpened = true, dropAllowed = true, stderr = ""))
+        assertEquals(SshOutcome.Ok(), Ssh.interpret(null, channelOpened = true, dropAllowed = true, stderr = ""))
         assertTrue(Ssh.interpret(null, channelOpened = true, dropAllowed = false, stderr = "") is SshOutcome.Failed)
         assertTrue(Ssh.interpret(null, channelOpened = false, dropAllowed = true, stderr = "") is SshOutcome.Failed)
-        assertEquals(SshOutcome.Ok, Ssh.interpret(0, channelOpened = true, dropAllowed = false, stderr = ""))
+        assertEquals(SshOutcome.Ok(), Ssh.interpret(0, channelOpened = true, dropAllowed = false, stderr = ""))
         val f = Ssh.interpret(1, true, true, "\nsudo: a password is required\n") as SshOutcome.Failed
         assertEquals("sudo: a password is required", f.message)
     }

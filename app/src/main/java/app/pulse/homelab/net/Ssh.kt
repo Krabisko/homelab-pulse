@@ -16,7 +16,7 @@ data class SshKeyPair(val privateKey: ByteArray, val publicLine: String)
 
 /** Outcome of running one forced-command SSH call. */
 sealed interface SshOutcome {
-    data object Ok : SshOutcome
+    data class Ok(val stdout: String = "") : SshOutcome
     data class Failed(val message: String) : SshOutcome
     data class HostKeyChanged(val fingerprint: String) : SshOutcome
 }
@@ -59,18 +59,24 @@ object Ssh {
      * look at its exit status. For suspend the PC may drop the link before reporting one,
      * which counts as success once the channel was open.
      */
-    fun interpret(exitStatus: Int?, channelOpened: Boolean, dropAllowed: Boolean, stderr: String): SshOutcome =
+    fun interpret(
+        exitStatus: Int?,
+        channelOpened: Boolean,
+        dropAllowed: Boolean,
+        stderr: String,
+        stdout: String = "",
+    ): SshOutcome =
         when {
-            exitStatus == 0 -> SshOutcome.Ok
-            exitStatus == null && channelOpened && dropAllowed -> SshOutcome.Ok
+            exitStatus == 0 -> SshOutcome.Ok(stdout)
+            exitStatus == null && channelOpened && dropAllowed -> SshOutcome.Ok()
             exitStatus == null -> SshOutcome.Failed("Connection closed before the command finished")
             else -> SshOutcome.Failed(stderr.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
                 ?: "Command exited with status $exitStatus")
         }
 
     /**
-     * Connects with [privateKey] and runs the server's forced command. The command string we
-     * send is ignored by the server (available there as SSH_ORIGINAL_COMMAND).
+     * Connects with [privateKey] and runs the server's forced command. The server sees
+     * [command] only as SSH_ORIGINAL_COMMAND; the relay wrapper reads the MAC from it.
      */
     suspend fun runForced(
         host: String,
@@ -79,6 +85,7 @@ object Ssh {
         privateKey: ByteArray,
         pins: HostKeyPins,
         dropAllowed: Boolean = false,
+        command: String = "pulse",
         timeoutMs: Int = 8000,
     ): SshOutcome = withContext(Dispatchers.IO) {
         val repo = TofuRepository(pins, port)
@@ -88,6 +95,7 @@ object Ssh {
         }
         var channelOpened = false
         val stderr = ByteArrayOutputStream()
+        val stdout = ByteArrayOutputStream()
         val session = jsch.getSession(user, host, port)
         try {
             session.setConfig("StrictHostKeyChecking", "yes")
@@ -95,8 +103,9 @@ object Ssh {
             session.timeout = timeoutMs
             session.connect(timeoutMs)
             val ch = session.openChannel("exec") as com.jcraft.jsch.ChannelExec
-            ch.setCommand("pulse")
+            ch.setCommand(command)
             ch.setErrStream(stderr, true)
+            ch.outputStream = stdout
             ch.connect(timeoutMs)
             channelOpened = true
             val deadline = System.currentTimeMillis() + timeoutMs
@@ -105,17 +114,17 @@ object Ssh {
             }
             val status = if (ch.isClosed) ch.exitStatus.takeIf { it >= 0 } else null
             ch.disconnect()
-            interpret(status, channelOpened, dropAllowed, stderr.toString())
+            interpret(status, channelOpened, dropAllowed, stderr.toString(), stdout.toString())
         } catch (e: JSchException) {
             when {
                 repo.changedFingerprint != null -> SshOutcome.HostKeyChanged(repo.changedFingerprint!!)
-                channelOpened && dropAllowed -> SshOutcome.Ok
+                channelOpened && dropAllowed -> SshOutcome.Ok()
                 e.message?.contains("Auth fail", true) == true ->
                     SshOutcome.Failed("Key rejected — is the public key in authorized_keys?")
                 else -> SshOutcome.Failed(e.message ?: "SSH error")
             }
         } catch (e: Exception) {
-            if (channelOpened && dropAllowed) SshOutcome.Ok else SshOutcome.Failed(e.message ?: e.javaClass.simpleName)
+            if (channelOpened && dropAllowed) SshOutcome.Ok() else SshOutcome.Failed(e.message ?: e.javaClass.simpleName)
         } finally {
             session.disconnect()
         }

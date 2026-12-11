@@ -1,16 +1,19 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 
 package app.pulse.homelab.ui.edit
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -19,15 +22,18 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,32 +47,46 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.pulse.homelab.AppContainer
 import app.pulse.homelab.R
+import app.pulse.homelab.data.Category
 import app.pulse.homelab.data.Server
-import app.pulse.homelab.data.ServerDao
 import app.pulse.homelab.data.ServerType
+import app.pulse.homelab.net.WakeOnLan
+import app.pulse.homelab.net.WakeRoute
+import app.pulse.homelab.resetHostKey
 import app.pulse.homelab.ui.icon
 import kotlinx.coroutines.launch
 
 @Composable
-fun ServerEditScreen(serverId: Long?, dao: ServerDao, onDone: () -> Unit) {
+fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
+    val dao = c.db.servers()
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     var loaded by remember { mutableStateOf(serverId == null) }
     var existing by remember { mutableStateOf<Server?>(null) }
+    var others by remember { mutableStateOf(emptyList<Server>()) }
     var name by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(ServerType.PROXMOX) }
-    var port by remember { mutableStateOf(ServerType.PROXMOX.defaultPort.toString()) }
+    var type by remember { mutableStateOf(ServerType.DESKTOP) }
+    var port by remember { mutableStateOf(ServerType.DESKTOP.defaultPort.toString()) }
     var webUrl by remember { mutableStateOf("") }
+    var mac by remember { mutableStateOf("") }
+    var sshUser by remember { mutableStateOf("pulsesleep") }
+    var sshPort by remember { mutableStateOf("22") }
+    var parentId by remember { mutableStateOf<Long?>(null) }
     // Keep suggesting a web URL until the user types their own.
     var webUrlTouched by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
 
     LaunchedEffect(serverId) {
+        others = dao.getAll().filter { it.id != serverId }
         if (serverId != null) {
             dao.get(serverId)?.let { s ->
                 existing = s; name = s.name; host = s.host; type = s.type
                 port = s.checkPort.toString(); webUrl = s.webUrl; webUrlTouched = true
+                mac = s.mac; sshUser = s.sshUser; sshPort = s.sshPort.toString(); parentId = s.parentId
             }
             loaded = true
         }
@@ -76,12 +96,22 @@ fun ServerEditScreen(serverId: Long?, dao: ServerDao, onDone: () -> Unit) {
     }
 
     val portNum = port.toIntOrNull()
-    val valid = name.isNotBlank() && host.isNotBlank() && portNum != null && portNum in 1..65535
+    val sshPortNum = sshPort.toIntOrNull()
+    val macBytes = WakeOnLan.parseMac(mac)
+    val macValid = mac.isBlank() || macBytes != null
+    val valid = name.isNotBlank() && host.isNotBlank() && portNum.isPort() && sshPortNum.isPort() && macValid
+
+    fun draft() = (existing ?: Server(name = "", host = "", type = type, checkPort = 0)).copy(
+        name = name.trim(), host = host.trim(), type = type, checkPort = portNum ?: type.defaultPort,
+        webUrl = webUrl.trim(), mac = macBytes?.let(WakeOnLan::formatMac).orEmpty(),
+        sshUser = sshUser.trim(), sshPort = sshPortNum ?: 22,
+        parentId = parentId.takeIf { type.category != Category.COMPUTER },
+    )
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (serverId == null) "Add server" else "Edit server") },
+                title = { Text(if (serverId == null) "Add machine" else "Edit machine") },
                 navigationIcon = {
                     IconButton(onClick = onDone) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") }
                 },
@@ -94,37 +124,30 @@ fun ServerEditScreen(serverId: Long?, dao: ServerDao, onDone: () -> Unit) {
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (!loaded) return@Scaffold
         Column(
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupGap), modifier = Modifier.fillMaxWidth()) {
-                val types = ServerType.entries
-                types.forEachIndexed { i, t ->
-                    ToggleButton(
-                        checked = type == t,
-                        onCheckedChange = {
+            Section("Type")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ServerType.entries.forEach { t ->
+                    FilterChip(
+                        selected = type == t,
+                        onClick = {
                             val wasDefault = port.toIntOrNull() == type.defaultPort
-                            type = t
-                            if (wasDefault || port.isBlank()) port = t.defaultPort.toString()
                             if (name.isBlank() || ServerType.entries.any { it.label == name }) name = t.label
+                            if (wasDefault || port.isBlank()) port = t.defaultPort.toString()
+                            if (sshUser in DefaultUsers) sshUser = defaultUser(t)
+                            type = t
                         },
-                        shapes = when (i) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            types.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = ButtonDefaults.ExtraSmallContentPadding,
-                    ) {
-                        Icon(painterResource(t.icon), contentDescription = t.label)
-                    }
+                        label = { Text(t.label) },
+                        leadingIcon = { Icon(painterResource(t.icon), contentDescription = null, Modifier.size(18.dp)) },
+                    )
                 }
             }
-            Text(type.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             OutlinedTextField(
                 value = name, onValueChange = { name = it }, label = { Text("Name") },
@@ -139,7 +162,7 @@ fun ServerEditScreen(serverId: Long?, dao: ServerDao, onDone: () -> Unit) {
                 value = port, onValueChange = { v -> port = v.filter(Char::isDigit).take(5) },
                 label = { Text("Fallback TCP port") },
                 supportingText = { Text("Checked when ping gets no answer") },
-                isError = port.isNotEmpty() && (portNum == null || portNum !in 1..65535),
+                isError = port.isNotEmpty() && !portNum.isPort(),
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
@@ -150,19 +173,85 @@ fun ServerEditScreen(serverId: Long?, dao: ServerDao, onDone: () -> Unit) {
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
+
+            val hosts = others.filter { it.type.category != Category.COMPUTER }
+            AnimatedVisibility(type.category != Category.COMPUTER && hosts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Section("Runs on")
+                    Text(
+                        "Shown under that host in the Host tree layout.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = parentId == null, onClick = { parentId = null }, label = { Text("Nothing") })
+                        hosts.forEach { h ->
+                            FilterChip(
+                                selected = parentId == h.id,
+                                onClick = { parentId = h.id },
+                                label = { Text(h.name) },
+                                leadingIcon = { Icon(painterResource(h.type.icon), null, Modifier.size(18.dp)) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Section("Wake, suspend and stats")
+            Text(
+                "All optional. A MAC adds Wake. An SSH user set up by the setup script adds stats, and with a MAC also Suspend.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = mac, onValueChange = { mac = it.trim() }, label = { Text("MAC address") },
+                placeholder = { Text("AA:BB:CC:DD:EE:FF") }, isError = !macValid,
+                supportingText = { Text(if (macValid) "The setup script prints it" else "Use AA:BB:CC:DD:EE:FF") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = sshUser, onValueChange = { sshUser = it.trim() }, label = { Text("SSH user") },
+                    singleLine = true, modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = sshPort, onValueChange = { v -> sshPort = v.filter(Char::isDigit).take(5) },
+                    label = { Text("SSH port") }, isError = !sshPortNum.isPort(),
+                    singleLine = true, modifier = Modifier.weight(0.6f),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+            AnimatedVisibility(macBytes != null || host.isNotBlank()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                testing = true
+                                val r = c.pc.wake(draft(), only = WakeRoute.RELAY)
+                                testing = false
+                                snackbar.showSnackbar(r.message)
+                            }
+                        },
+                        enabled = !testing && macBytes != null,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        if (testing) LoadingIndicator(Modifier.size(20.dp))
+                        else Text("Test wake through relay")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            c.resetHostKey(host.trim(), sshPortNum ?: 22)
+                            scope.launch { snackbar.showSnackbar("Host key forgotten. The next connection pins the new one.") }
+                        },
+                        enabled = host.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Reset host key") }
+                }
+            }
+
             Spacer(Modifier.height(8.dp))
             Button(
-                onClick = {
-                    scope.launch {
-                        dao.upsert(
-                            (existing ?: Server(name = "", host = "", type = type, checkPort = 0)).copy(
-                                name = name.trim(), host = host.trim(), type = type,
-                                checkPort = portNum!!, webUrl = webUrl.trim(),
-                            ),
-                        )
-                        onDone()
-                    }
-                },
+                onClick = { scope.launch { dao.upsert(draft()); onDone() } },
                 enabled = valid,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -185,4 +274,21 @@ fun ServerEditScreen(serverId: Long?, dao: ServerDao, onDone: () -> Unit) {
     }
 }
 
-private val ButtonGroupGap = 2.dp
+private fun Int?.isPort() = this != null && this in 1..65535
+
+private val DefaultUsers = setOf("", "pulsesleep", "pulsewake")
+
+/**
+ * The user each setup script creates. Other types get none: an SSH user makes the app try to
+ * log in every refresh, and appliances like OPNsense lock out a source after failed logins.
+ */
+private fun defaultUser(t: ServerType) = when {
+    t == ServerType.PROXMOX -> "pulsewake"
+    t.category == Category.COMPUTER -> "pulsesleep"
+    else -> ""
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}

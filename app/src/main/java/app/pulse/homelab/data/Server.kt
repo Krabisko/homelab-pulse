@@ -1,5 +1,7 @@
 package app.pulse.homelab.data
 
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -10,16 +12,31 @@ import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
-enum class ServerType(val label: String, val defaultPort: Int, val defaultScheme: String) {
-    PROXMOX("Proxmox", 8006, "https"),
-    OPNSENSE("OPNsense", 443, "https"),
-    TRUENAS("TrueNAS", 443, "https"),
-    OTHER("Other", 443, "https");
+/** Dashboard section a machine type belongs to. */
+enum class Category(val label: String) {
+    COMPUTER("Computers"), SERVER("Servers"), VIRTUAL("VMs and containers"), NETWORK("Network"),
+}
+
+// Names are stored in the database: rename labels freely, never the constants.
+enum class ServerType(val label: String, val defaultPort: Int, val defaultScheme: String, val category: Category) {
+    DESKTOP("Desktop", 22, "", Category.COMPUTER),
+    LAPTOP("Laptop", 22, "", Category.COMPUTER),
+    PROXMOX("Proxmox", 8006, "https", Category.SERVER),
+    TRUENAS("TrueNAS", 443, "https", Category.SERVER),
+    RASPBERRY_PI("Raspberry Pi", 22, "", Category.SERVER),
+    HOME_ASSISTANT("Home Assistant", 8123, "http", Category.SERVER),
+    MEDIA("Media server", 8096, "http", Category.SERVER),
+    VM("VM", 22, "", Category.VIRTUAL),
+    CONTAINER("Container", 22, "", Category.VIRTUAL),
+    OPNSENSE("OPNsense", 443, "https", Category.NETWORK),
+    DNS("DNS / ad-block", 80, "http", Category.NETWORK),
+    OTHER("Other", 443, "https", Category.SERVER);
 
     /** Web UI URL suggested for a new server of this type, or null when it has none. */
     fun defaultWebUrl(host: String, port: Int): String? = when {
         defaultScheme.isEmpty() || host.isBlank() -> null
-        port == 443 -> "https://$host"
+        port == 443 && defaultScheme == "https" -> "https://$host"
+        port == 80 && defaultScheme == "http" -> "http://$host"
         else -> "$defaultScheme://$host:$port"
     }
 }
@@ -35,7 +52,17 @@ data class Server(
     /** Opened in the browser when the card is tapped; blank means no web UI. */
     val webUrl: String = "",
     val sortOrder: Int = 0,
-)
+    /** Wake-on-LAN MAC in AA:BB:CC:DD:EE:FF form; blank means it can't be woken. */
+    @ColumnInfo(defaultValue = "") val mac: String = "",
+    /** SSH user for stats and suspend (pulsesleep on a PC, pulsewake on the relay); blank means none. */
+    @ColumnInfo(defaultValue = "") val sshUser: String = "",
+    @ColumnInfo(defaultValue = "22") val sshPort: Int = 22,
+    /** The host this machine runs on (a VM under Proxmox); null for none. Only one level is shown. */
+    val parentId: Long? = null,
+) {
+    val canWake get() = mac.isNotBlank()
+    val canSuspend get() = canWake && sshUser.isNotBlank()
+}
 
 @Dao
 interface ServerDao {
@@ -55,7 +82,7 @@ interface ServerDao {
     suspend fun delete(server: Server)
 }
 
-@Database(entities = [Server::class], version = 1, exportSchema = true)
+@Database(entities = [Server::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class AppDb : RoomDatabase() {
     abstract fun servers(): ServerDao
 }

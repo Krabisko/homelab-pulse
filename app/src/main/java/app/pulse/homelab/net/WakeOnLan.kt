@@ -20,6 +20,9 @@ object WakeOnLan {
         return ByteArray(6) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
     }
 
+    /** `AA:BB:CC:DD:EE:FF`: the only form etherwake and the relay wrapper accept. */
+    fun formatMac(mac: ByteArray): String = mac.joinToString(":") { "%02X".format(it) }
+
     /** 6 × 0xFF followed by the MAC repeated 16 times (102 bytes). */
     fun magicPacket(mac: ByteArray): ByteArray {
         require(mac.size == 6) { "MAC must be 6 bytes" }

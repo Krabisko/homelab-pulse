@@ -1,0 +1,51 @@
+package app.pulse.homelab.net
+
+import kotlin.math.roundToInt
+
+/** One sample from a machine's `pulse-stats` forced command. Rates are bytes per second. */
+data class Metrics(
+    val cpuPct: Double,
+    val memUsedKb: Long,
+    val memTotalKb: Long,
+    val tempC: Int?,
+    val rxBps: Long,
+    val txBps: Long,
+) {
+    /** `CPU 12% · RAM 9.1/62 GB · 54 °C · ↓1.2 MB/s ↑80 kB/s` */
+    fun line(): String = listOfNotNull(
+        "CPU ${cpuPct.roundToInt()}%",
+        "RAM ${gb(memUsedKb)}/${gb(memTotalKb)} GB",
+        tempC?.let { "$it °C" },
+        "↓${rate(rxBps)} ↑${rate(txBps)}",
+    ).joinToString(" · ")
+
+    /** Tile-sized: `12% · 54 °C`. */
+    fun short(): String = listOfNotNull("${cpuPct.roundToInt()}%", tempC?.let { "$it °C" }).joinToString(" · ")
+
+    companion object {
+        /** Parses `cpu=12.3 mem_used=… mem_total=… temp=54 rx=… tx=…`; temp is optional, unknown keys ignored. */
+        fun parse(text: String): Metrics? {
+            val kv = text.trim().lineSequence().firstOrNull().orEmpty().split(' ')
+                .mapNotNull { p -> p.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+            return Metrics(
+                cpuPct = kv["cpu"]?.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: return null,
+                memUsedKb = kv["mem_used"]?.toLongOrNull() ?: return null,
+                memTotalKb = kv["mem_total"]?.toLongOrNull()?.takeIf { it > 0 } ?: return null,
+                tempC = kv["temp"]?.toIntOrNull(),
+                rxBps = kv["rx"]?.toLongOrNull() ?: return null,
+                txBps = kv["tx"]?.toLongOrNull() ?: return null,
+            )
+        }
+
+        private fun gb(kb: Long): String {
+            val g = kb / 1024.0 / 1024.0
+            return if (g < 10) "%.1f".format(g) else g.roundToInt().toString()
+        }
+
+        fun rate(bps: Long): String = when {
+            bps >= 1_000_000 -> "%.1f MB/s".format(bps / 1_000_000.0)
+            bps >= 1_000 -> "${(bps / 1000.0).roundToInt()} kB/s"
+            else -> "$bps B/s"
+        }
+    }
+}

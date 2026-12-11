@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 enum class KeyRole(val id: String, val comment: String) {
     WAKE("wake", "homelab-pulse-wake"),
     SUSPEND("suspend", "homelab-pulse-suspend"),
+    STATS("stats", "homelab-pulse-stats"),
 }
 
 class KeyManager(context: Context, private val secrets: SecretStore) {

@@ -2,9 +2,11 @@
 
 A private Android 17+ app (Material 3 Expressive, Material You colors, Material Symbols icons) that:
 
-- shows whether your servers are up: system `ping`, falling back to a TCP port check
-- wakes your desktop PC: LAN broadcast at home, or `etherwake` on Proxmox over SSH when you're away
-- suspends the PC over SSH (`sudo systemctl suspend`, locked down with a forced command)
+- shows whether your machines are up: system `ping`, falling back to a TCP port check
+- groups them as computers, servers, VMs and network gear, as tiles or as a host tree (Settings)
+- shows CPU, RAM, temperature and network for Linux machines set up with the PC or relay script
+- wakes any number of PCs: LAN broadcast at home, or a relay (Proxmox) over SSH when you're away
+- suspends PCs over SSH (`sudo systemctl suspend`, locked down with a forced command)
 - adds a home-screen widget and a Quick Settings tile
 
 Status is checked only while the app is open, or when you tap refresh on the widget. Nothing runs in the background.
@@ -22,7 +24,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Set up
 
-1. Open the app and allow **local network access** (Android 17 asks for it).
-2. **Settings:** enter the PC's MAC and IP, and the Proxmox IP.
-3. Follow [docs/SETUP.md](docs/SETUP.md) to install the two SSH keys and turn on Wake-on-LAN.
-4. Add servers with the **+ Server** button. Tap a card to open its web UI. Long-press or tap the pencil to edit it.
+Open the app and tap **?** (Setup and help). It gives you one script to paste on each PC and one for the wake relay, and walks through the rest. The same guide, with what each script does, is in [docs/SETUP.md](docs/SETUP.md).
+
+Feedback: krabiskogit@gmail.com

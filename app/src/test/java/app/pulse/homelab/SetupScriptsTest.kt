@@ -1,0 +1,79 @@
+package app.pulse.homelab
+
+import app.pulse.homelab.net.Metrics
+import app.pulse.homelab.setup.SetupScripts
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** Renders the real templates from src/main/assets and runs them through bash/sh where it's safe. */
+class SetupScriptsTest {
+    private val assets = File("src/main/assets")
+    private val read = { name: String -> File(assets, name).readText() }
+    private val key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOZcm5l2fE0aB1nW3l0dGFtcGVyZWRrZXlibG9iMTIz homelab-pulse-x"
+
+    private fun run(vararg cmd: String, stdin: String? = null): Pair<Int, String> {
+        val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+        stdin?.let { p.outputStream.use { o -> o.write(it.toByteArray()) } } ?: p.outputStream.close()
+        val out = p.inputStream.bufferedReader().readText()
+        assertTrue("timed out: ${cmd.toList()}", p.waitFor(20, TimeUnit.SECONDS))
+        return p.exitValue() to out
+    }
+
+    private fun temp(text: String) = File.createTempFile("pulse", ".sh").apply { writeText(text); deleteOnExit() }
+
+    @Test fun rejectsInjectedValues() {
+        assertNull(SetupScripts.pc(read, "root; id", key, key))
+        assertNull(SetupScripts.pc(read, "pulsesleep", "$key'; id; '", key))
+        assertNull(SetupScripts.relay(read, "pulsewake", "vmbr0 \$(id)", key, key))
+        assertNull(SetupScripts.relay(read, "pulsewake", "vmbr0", key, "ssh-rsa AAAA x"))
+        assertFalse(SetupScripts.validNic("a-name-longer-than-15"))
+    }
+
+    @Test fun renderedScriptsAreCompleteAndParse() {
+        val pc = SetupScripts.pc(read, "pulsesleep", key, key)!!
+        val relay = SetupScripts.relay(read, "pulsewake", "vmbr0", key, key)!!
+        for (script in listOf(pc, relay)) {
+            assertFalse(script, Regex("@[A-Z_]+@").containsMatchIn(script))
+            // The paste wrapper is one heredoc: check the body bash would run.
+            val body = script.lines().drop(1).dropLast(1).joinToString("\n")
+            val (code, out) = run("bash", "-n", temp(body).path)
+            assertEquals(out, 0, code)
+        }
+        assertTrue(relay.contains("/usr/sbin/etherwake -i vmbr0 \"\$mac\""))
+    }
+
+    @Test fun wakeWrapperOnlyAcceptsOneStrictMac() {
+        val wrapper = temp(read("pulse-wake.sh").replace("@NIC@", "vmbr0"))
+        for (bad in listOf(";id", "\$(id)", "AA:BB:CC:DD:EE:FF;id", "AA BB CC DD EE FF", "AA:BB:CC:DD:EE", "")) {
+            assertEquals("input '$bad'", 2, run("sh", wrapper.path, bad).first)
+        }
+        assertEquals(2, run("sh", wrapper.path, "AA:BB:CC:DD:EE:FF", "extra").first)
+        // A valid MAC passes the check and reaches etherwake (exit 127 where it isn't installed).
+        val ok = run("sh", wrapper.path, "aa:bb:cc:dd:ee:ff")
+        assertTrue(ok.second, ok.first != 2)
+    }
+
+    @Test fun statsScriptOutputParses() {
+        val (code, out) = run("sh", File(assets, "pulse-stats.sh").path)
+        assertEquals(out, 0, code)
+        val m = Metrics.parse(out)
+        assertNotNull(out, m)
+        m!!
+        assertTrue(m.memTotalKb > 0 && m.cpuPct in 0.0..100.0)
+    }
+
+    @Test fun metricsParseAndFormat() {
+        val m = Metrics.parse("cpu=12.3 mem_used=9542000 mem_total=65610408 temp=54 rx=1200000 tx=80000 extra=1")!!
+        assertEquals("CPU 12% · RAM 9.1/63 GB · 54 °C · ↓1.2 MB/s ↑80 kB/s", m.line().replace(',', '.'))
+        assertNull(Metrics.parse("cpu=1 mem_used=1 mem_total=2 rx=1")) // no tx
+        assertNull(Metrics.parse("garbage"))
+        assertNull(Metrics.parse("cpu=x mem_used=1 mem_total=2 rx=1 tx=1"))
+        assertNull(Metrics.parse("cpu=1 mem_used=1 mem_total=2 rx=1 tx=1")!!.tempC)
+    }
+}

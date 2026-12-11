@@ -1,105 +1,70 @@
-# Server-side setup
+# Setup
 
-Pulse never stores a password. It creates two Ed25519 keys on the phone. Each key is locked on its server to **one forced command**, so a stolen phone key can only wake the PC or suspend the PC, nothing else.
+The app walks you through setup: **dashboard → ? (Setup and help)**. This page is the same guide, plus what the scripts do.
 
-You'll find both `authorized_keys` lines under **Settings → SSH keys** in the app. Use **Copy** or **Share** to get them onto each machine.
+Pulse never stores a password. It makes three Ed25519 keys on the phone (wake, suspend, stats). On each machine every key is locked to **one forced command**, so a stolen phone key can only wake PCs, suspend a PC, or read its stats.
 
----
+## 1. Each PC: PC setup script
 
-## 1. Proxmox: wake relay
+In the app, open **Setup and help → Set up each PC**, then **Copy** or **Share** the script. Paste the whole thing into a bash terminal on the PC. It asks for your password once (`sudo`) and is safe to run again.
 
-Needed for waking the PC while you're on VPN or mobile data. On home Wi-Fi the phone broadcasts the packet itself.
+It needs systemd, sudo and the OpenSSH server. It:
 
-Proxmox VE doesn't ship `sudo` (you log in as root), so install it along with etherwake. It also provides `visudo`.
+- creates the locked system user `pulsesleep`
+- writes `/etc/sudoers.d/50-pulsesleep` (checked with `visudo -c`): `pulsesleep ALL=(root) NOPASSWD: /usr/bin/systemctl suspend`
+- installs the read-only `/usr/local/bin/pulse-stats` (CPU, RAM, temperature, network from `/proc` and `/sys`)
+- writes two `authorized_keys` lines, replacing older lines for the same keys:
+  - `restrict,command="sudo /usr/bin/systemctl suspend" ssh-ed25519 … homelab-pulse-suspend`
+  - `restrict,command="/usr/local/bin/pulse-stats" ssh-ed25519 … homelab-pulse-stats`
+- enables the SSH server
+- with NetworkManager, turns on Wake-on-LAN for the wired card that has the default route
+- prints the PC's IP and MAC: enter them on the machine's edit screen in the app, with SSH user `pulsesleep`
 
-```bash
-apt install etherwake sudo
-useradd -m -s /bin/sh pulsewake
-install -d -m 700 -o pulsewake -g pulsewake /home/pulsewake/.ssh
+Then turn on **Wake on LAN** / **Power on by PCI-E** in the BIOS, and turn off **ErP / Deep sleep** if the board has it.
+
+Run the same script on any other Linux machine to see its stats.
+
+### Wake-on-LAN without NetworkManager
+
+Find the card with `ip -br link`, then run `sudo ethtool -s <card> wol g`. To keep it after a reboot with systemd-networkd, add `/etc/systemd/network/50-wol.link`:
+
+```ini
+[Match]
+MACAddress=aa:bb:cc:dd:ee:ff
+[Link]
+NamePolicy=kernel database onboard slot path
+WakeOnLan=magic
 ```
 
-Allow exactly one root command. Run `visudo -f /etc/sudoers.d/pulsewake`:
+Check with `sudo ethtool <card> | grep 'Wake-on:'`, which should say `g`.
 
-```
-pulsewake ALL=(root) NOPASSWD: /usr/sbin/etherwake -i vmbr0 AA\:BB\:CC\:DD\:EE\:FF
-```
+## 2. Wake relay: relay setup script (optional)
 
-Sudoers needs a backslash before each `:` in the MAC, or `visudo` reports a syntax error. Only this file needs them; the `authorized_keys` line keeps plain colons.
+At home the phone broadcasts the magic packet itself. Away from home, over the VPN, an always-on Debian or Ubuntu box (usually Proxmox) sends it. Paste the relay script into the Proxmox shell (**node → Shell**). It:
 
-Paste the **Wake key** line from the app into `/home/pulsewake/.ssh/authorized_keys`. It looks like this:
+- installs `etherwake` and `sudo` if they're missing
+- creates the locked system user `pulsewake`
+- installs `/usr/local/sbin/pulse-wake`, which accepts exactly one MAC in `AA:BB:CC:DD:EE:FF` form, runs `etherwake -i <interface>` and prints `pulse-wake ok <MAC>`
+- writes `/etc/sudoers.d/50-pulsewake`: `pulsewake ALL=(root) NOPASSWD: /usr/local/sbin/pulse-wake`
+- installs `pulse-stats` and writes the wake and stats `authorized_keys` lines:
+  - `restrict,command="sudo /usr/local/sbin/pulse-wake \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 … homelab-pulse-wake`
 
-```
-restrict,command="sudo /usr/sbin/etherwake -i vmbr0 AA:BB:CC:DD:EE:FF" ssh-ed25519 AAAA… homelab-pulse-wake
-```
+The app sends the PC's MAC as the SSH command. There's no list of allowed MACs: anything on the LAN can already send a wake packet, so the strict format check is the boundary that matters. Adding a PC needs no change on the relay.
 
-```bash
-chown pulsewake:pulsewake /home/pulsewake/.ssh/authorized_keys
-chmod 600 /home/pulsewake/.ssh/authorized_keys
-```
+Put the IP it prints into **Settings → Wake relay**. To see Proxmox's own stats, set its SSH user to `pulsewake` on its edit screen.
 
-The MAC and NIC in the sudoers line must match the app's line character for character. MAC letters are uppercase. If your PC is on another bridge or VLAN interface, replace `vmbr0` in both places.
+**Upgrading from v0.1:** the old relay line had one MAC built in and ignored the app. The app now insists on the `pulse-wake ok <MAC>` reply and says "The relay is outdated" until you run the relay script again.
 
-Test it from the app with **Settings → Send a wake through Proxmox now**.
+## Testing
 
-## 2. Desktop PC: suspend (Arch)
-
-```bash
-sudo useradd -m -s /bin/sh pulsesleep
-sudo install -d -m 700 -o pulsesleep -g pulsesleep /home/pulsesleep/.ssh
-sudo systemctl enable --now sshd
-```
-
-Run `sudo visudo -f /etc/sudoers.d/pulsesleep`:
-
-```
-pulsesleep ALL=(root) NOPASSWD: /usr/bin/systemctl suspend
-```
-
-Paste the **Suspend key** line into `/home/pulsesleep/.ssh/authorized_keys`:
-
-```
-restrict,command="sudo /usr/bin/systemctl suspend" ssh-ed25519 AAAA… homelab-pulse-suspend
-```
-
-```bash
-sudo chown pulsesleep:pulsesleep /home/pulsesleep/.ssh/authorized_keys
-sudo chmod 600 /home/pulsesleep/.ssh/authorized_keys
-```
-
-If `sshd_config` has `AllowUsers` or `AllowGroups`, add `pulsesleep`. Leave `PasswordAuthentication` off.
-
-## 3. Wake-on-LAN on the PC
-
-1. In the BIOS/UEFI, enable **Wake on LAN** / **Power on by PCI-E**. Disable **ErP / Deep sleep** if the board has it.
-2. Find the NIC: `ip -br link`. Check support: `sudo ethtool enp5s0 | grep Wake-on` (shows something like `Supports Wake-on: pumbg`).
-3. Make it persistent.
-
-   **NetworkManager**:
-   ```bash
-   nmcli c show            # find the wired connection name
-   sudo nmcli c modify "Wired connection 1" 802-3-ethernet.wake-on-lan magic
-   ```
-
-   **systemd-networkd**: create `/etc/systemd/network/50-wol.link`:
-   ```ini
-   [Match]
-   MACAddress=aa:bb:cc:dd:ee:ff
-   [Link]
-   NamePolicy=kernel database onboard slot path
-   WakeOnLan=magic
-   ```
-4. Reboot, then check: `sudo ethtool enp5s0 | grep 'Wake-on:'` should say `Wake-on: g`.
-
-To watch the magic packet arrive while you test (on the PC or any LAN box):
-
-```bash
-sudo tcpdump -ni any 'udp port 9 or ether proto 0x0842'
-```
+- App: a PC's edit screen → **Test wake through relay**.
+- On the relay: `sudo -u pulsewake sudo /usr/local/sbin/pulse-wake AA:BB:CC:DD:EE:FF`
+- Watch packets: `sudo tcpdump -ni any 'udp port 9 or ether proto 0x0842'`
 
 ## Host keys
 
-The first time Pulse connects to Proxmox or the PC, it remembers that machine's SSH host key. If the key changes later (for example after a reinstall), Pulse refuses to connect and shows the new fingerprint. Once you've confirmed the change is expected, use **Settings → Reset Proxmox key / Reset PC key**.
+The first time Pulse connects to a machine it remembers that machine's SSH host key. If the key changes (for example after a reinstall), Pulse refuses to connect and shows the new fingerprint. If you expected the change, tap **Reset host key** on the machine's edit screen, or **Reset relay host key** in Settings.
 
 ## Revoking
 
-Delete the line from `authorized_keys`, or tap **New key** in the app, which makes a fresh key that you then have to re-paste.
+Delete the line from `authorized_keys`, or use **Setup and help → Replace the phone's keys** and run the scripts again.

@@ -1,5 +1,6 @@
 package app.pulse.homelab
 
+import app.pulse.homelab.data.Server
 import app.pulse.homelab.data.SettingsRepository
 import app.pulse.homelab.net.HostKeyPins
 import app.pulse.homelab.net.NetworkInfo
@@ -20,34 +21,35 @@ class PcController(
     private val pins: HostKeyPins,
     private val network: NetworkInfo,
 ) {
-    /** @param only force a single route (used by the Settings test button). */
-    suspend fun wake(only: WakeRoute? = null): ActionResult {
+    /** @param only force a single route (used by the edit screen's test button). */
+    suspend fun wake(server: Server, only: WakeRoute? = null): ActionResult {
         val s = settings.current()
-        val mac = WakeOnLan.parseMac(s.pcMac) ?: return ActionResult(false, "Set the PC's MAC address in Settings")
+        val mac = WakeOnLan.parseMac(server.mac) ?: return ActionResult(false, "Set ${server.name}'s MAC address first")
+        val macText = WakeOnLan.formatMac(mac)
         val routes = only?.let(::listOf) ?: WakeOnLan.routes(s.wakeMethod, network.onLan(), s.relayConfigured)
         val errors = mutableListOf<String>()
         for (route in routes) {
             when (route) {
                 WakeRoute.DIRECT -> {
                     val targets = buildList {
-                        s.pcBroadcast.takeIf { it.isNotBlank() }?.let(::add)
+                        s.wolBroadcast.takeIf { it.isNotBlank() }?.let(::add)
                         network.subnetBroadcast()?.let(::add)
                         add("255.255.255.255")
                     }
-                    val r = runCatching { WakeOnLan.sendDirect(mac, targets, s.pcWolPort) }
-                    if (r.isSuccess) return ActionResult(true, "Magic packet sent to ${s.pcName}")
+                    val r = runCatching { WakeOnLan.sendDirect(mac, targets, s.wolPort) }
+                    if (r.isSuccess) return ActionResult(true, "Magic packet sent to ${server.name}")
                     errors += "Broadcast: ${r.exceptionOrNull()?.message}"
                 }
                 WakeRoute.RELAY -> {
-                    if (!s.relayConfigured) { errors += "Proxmox relay not set up"; continue }
+                    if (!s.relayConfigured) { errors += "Wake relay not set up"; continue }
                     when (val o = Ssh.runForced(
                         s.relayHost, s.relaySshPort, s.relaySshUser,
-                        keys.privateKey(KeyRole.WAKE), pins,
+                        keys.privateKey(KeyRole.WAKE), pins, command = macText,
                     )) {
-                        SshOutcome.Ok -> return ActionResult(true, "Proxmox sent the wake packet to ${s.pcName}")
-                        is SshOutcome.Failed -> errors += "Proxmox: ${o.message}"
+                        is SshOutcome.Ok -> return relayResult(o.stdout, macText, server.name)
+                        is SshOutcome.Failed -> errors += "Relay: ${o.message}"
                         is SshOutcome.HostKeyChanged -> return ActionResult(
-                            false, "Proxmox host key changed (${o.fingerprint}). Refused. Reset it in Settings if expected.",
+                            false, "Relay host key changed (${o.fingerprint}). Refused. Reset it in Settings if expected.",
                         )
                     }
                 }
@@ -56,28 +58,40 @@ class PcController(
         return ActionResult(false, errors.joinToString("\n").ifBlank { "Wake failed" })
     }
 
-    /** Asks the PC to suspend, then waits for it to stop answering. */
-    suspend fun suspend(waitForSleep: Boolean = true): ActionResult {
-        val s = settings.current()
-        if (!s.canSuspend) return ActionResult(false, "Set the PC's address and SSH user in Settings")
+    /** Asks the machine to suspend, then waits for it to stop answering. */
+    suspend fun suspend(server: Server, waitForSleep: Boolean = true): ActionResult {
+        if (!server.canSuspend) return ActionResult(false, "Set ${server.name}'s MAC and SSH user first")
         return when (val o = Ssh.runForced(
-            s.pcHost, s.pcSshPort, s.pcSshUser,
+            server.host, server.sshPort, server.sshUser,
             keys.privateKey(KeyRole.SUSPEND), pins, dropAllowed = true,
         )) {
             is SshOutcome.Failed -> ActionResult(false, "Suspend failed: ${o.message}")
             is SshOutcome.HostKeyChanged -> ActionResult(
-                false, "PC host key changed (${o.fingerprint}). Refused. Reset it in Settings if expected.",
+                false, "${server.name} host key changed (${o.fingerprint}). Refused. Reset it on its edit screen if expected.",
             )
-            SshOutcome.Ok -> {
-                if (!waitForSleep) return ActionResult(true, "Suspend sent to ${s.pcName}")
+            is SshOutcome.Ok -> {
+                if (!waitForSleep) return ActionResult(true, "Suspend sent to ${server.name}")
                 repeat(15) {
                     delay(2000)
-                    if (Reachability.check(s.pcHost, s.pcSshPort, 1500) is Reach.Down) {
-                        return ActionResult(true, "${s.pcName} is suspended")
+                    if (Reachability.check(server.host, server.sshPort, 1500) is Reach.Down) {
+                        return ActionResult(true, "${server.name} is suspended")
                     }
                 }
-                ActionResult(true, "Suspend sent, but ${s.pcName} still answers")
+                ActionResult(true, "Suspend sent, but ${server.name} still answers")
             }
         }
+    }
+
+    companion object {
+        /**
+         * The relay wrapper prints `pulse-wake ok <MAC>`. An old fixed-MAC relay line prints
+         * nothing and wakes whatever MAC it was set up with, so silence is not success.
+         */
+        fun relayResult(stdout: String, mac: String, name: String): ActionResult =
+            if (stdout.lineSequence().any { it.trim() == "pulse-wake ok $mac" }) {
+                ActionResult(true, "The relay sent the wake packet to $name")
+            } else {
+                ActionResult(false, "The relay is outdated: run the relay setup script again (Setup and help)")
+            }
     }
 }
