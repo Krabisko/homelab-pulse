@@ -3,7 +3,6 @@ package app.pulse.homelab.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
-import androidx.activity.BackEventCompat
 import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,16 +65,10 @@ class MainActivity : ComponentActivity() {
                     exitTransition = { slideOutHorizontally(spatial) { -it / 4 } + fadeOut(fade) },
                     popEnterTransition = { slideInHorizontally(spatial) { -it / 4 } + fadeIn(fade) },
                     popExitTransition = { slideOutHorizontally(spatial) { it / 4 } + fadeOut(fade) },
-                    // Predictive back (edge swipe): the page follows the finger away from the edge it
-                    // came from and fades; the previous page fades in from the opposite side.
-                    predictivePopEnterTransition = { edge ->
-                        val dir = if (edge == BackEventCompat.EDGE_RIGHT) 1 else -1
-                        slideInHorizontally(spatial) { dir * it / 4 } + fadeIn(fade)
-                    },
-                    predictivePopExitTransition = { edge ->
-                        val dir = if (edge == BackEventCompat.EDGE_RIGHT) -1 else 1
-                        slideOutHorizontally(spatial) { dir * it / 4 } + fadeOut(fade)
-                    },
+                    // Predictive back, like system Settings: whichever edge you swipe from, the page
+                    // moves right and fades while the previous one comes in from the left.
+                    predictivePopEnterTransition = { slideInHorizontally(spatial) { -it / 4 } + fadeIn(fade) },
+                    predictivePopExitTransition = { slideOutHorizontally(spatial) { it / 4 } + fadeOut(fade) },
                 ) {
                     composable("dashboard") {
                         val vm = viewModel { DashboardViewModel(c) }
