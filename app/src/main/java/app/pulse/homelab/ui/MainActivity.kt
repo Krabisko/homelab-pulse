@@ -9,7 +9,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.BackEventCompat
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -65,14 +82,23 @@ class MainActivity : ComponentActivity() {
                     exitTransition = { slideOutHorizontally(spatial) { -it / 4 } + fadeOut(fade) },
                     popEnterTransition = { slideInHorizontally(spatial) { -it / 4 } + fadeIn(fade) },
                     popExitTransition = { slideOutHorizontally(spatial) { it / 4 } + fadeOut(fade) },
-                    // Predictive back, like system Settings: whichever edge you swipe from, the page
-                    // moves right and fades while the previous one comes in from the left.
-                    predictivePopEnterTransition = { slideInHorizontally(spatial) { -it / 4 } + fadeIn(fade) },
-                    predictivePopExitTransition = { slideOutHorizontally(spatial) { it / 4 } + fadeOut(fade) },
+                    // Predictive back, matched to system Settings: the page you leave shrinks into a card
+                    // (rounded corners in BackCard) and stays opaque on top; the page behind waits dimmed
+                    // and shifted left. Tweens, not springs, so it tracks the finger while the gesture seeks it.
+                    predictivePopEnterTransition = { slideInHorizontally(tween(BACK_MS, easing = LinearOutSlowInEasing)) { -it / 10 } },
+                    predictivePopExitTransition = { edge ->
+                        scaleOut(tween(BACK_MS, easing = LinearOutSlowInEasing), targetScale = 0.85f) +
+                            // From the left edge the card drifts right a little; from the right it stays centred.
+                            slideOutHorizontally(tween(BACK_MS, easing = LinearOutSlowInEasing)) {
+                                if (edge == BackEventCompat.EDGE_LEFT) it / 40 else 0
+                            } +
+                            // Opaque while dragging; fades only once the gesture is committed.
+                            fadeOut(keyframes { durationMillis = BACK_MS; 1f at BACK_MS * 9 / 10 })
+                    },
                 ) {
                     composable("dashboard") {
                         val vm = viewModel { DashboardViewModel(c) }
-                        DashboardScreen(
+                        BackCard { DashboardScreen(
                             vm = vm,
                             needsLocalNetwork = !granted,
                             onGrantLocalNetwork = { ask.launch(LOCAL_NETWORK) },
@@ -80,17 +106,17 @@ class MainActivity : ComponentActivity() {
                             onEditServer = { nav.navigate("edit/$it") },
                             onOpenSettings = { nav.navigate("settings") },
                             onOpenHelp = { nav.navigate("help") },
-                        )
+                        ) }
                     }
                     composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                         val id = entry.arguments?.getLong("id")?.takeIf { it >= 0 }
-                        ServerEditScreen(id, c, onDone = { nav.popBackStack() })
+                        BackCard { ServerEditScreen(id, c, onDone = { nav.popBackStack() }) }
                     }
                     composable("settings") {
-                        SettingsScreen(c, onBack = { nav.popBackStack() })
+                        BackCard { SettingsScreen(c, onBack = { nav.popBackStack() }) }
                     }
                     composable("help") {
-                        HelpScreen(c, onBack = { nav.popBackStack() })
+                        BackCard { HelpScreen(c, onBack = { nav.popBackStack() }) }
                     }
                 }
             }
@@ -102,4 +128,23 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val LOCAL_NETWORK = Manifest.permission.ACCESS_LOCAL_NETWORK
     }
+}
+
+private const val BACK_MS = 400
+
+/** Rounds a page's corners as it leaves, and dims it while it waits behind a leaving page. */
+@Composable
+private fun AnimatedContentScope.BackCard(content: @Composable () -> Unit) {
+    val corner by transition.animateDp({ tween(BACK_MS) }, label = "corner") {
+        if (it == EnterExitState.PostExit) 32.dp else 0.dp
+    }
+    val scrim by transition.animateFloat({ tween(BACK_MS) }, label = "scrim") {
+        if (it == EnterExitState.PreEnter) 0.6f else 0f
+    }
+    Box(
+        Modifier.clip(RoundedCornerShape(corner)).drawWithContent {
+            drawContent()
+            if (scrim > 0f) drawRect(Color.Black, alpha = scrim)
+        },
+    ) { content() }
 }
