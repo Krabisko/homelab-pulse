@@ -42,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.glance.appwidget.updateAll
 import androidx.compose.ui.res.painterResource
@@ -81,12 +83,23 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
         if (back) onBack() else snackbar.showSnackbar("Saved")
     }
 
+    // Leaving by the back gesture saves too, like system settings (the arrow already did).
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        val toSave = s
+        if (toSave != null && SetupScripts.validNic(toSave.relayNic)) {
+            c.appScope.launch { // outlives the closing screen, so the save finishes
+                c.settings.save(toSave.copy(title = toSave.title.trim().ifBlank { "Homelab" }))
+                runCatching { StatusWidget().updateAll(context) }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Settings") },
                 navigationIcon = {
-                    IconButton(onClick = { if (nicValid) save(back = true) else onBack() }) {
+                    IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_arrow_back), "Back")
                     }
                 },

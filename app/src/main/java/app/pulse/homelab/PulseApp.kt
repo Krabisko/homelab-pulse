@@ -3,6 +3,9 @@ package app.pulse.homelab
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import app.pulse.homelab.data.AppDb
 import app.pulse.homelab.data.SecretStore
 import app.pulse.homelab.data.SettingsRepository
@@ -21,6 +24,8 @@ class PulseApp : Application() {
 
 /** Hand-wired dependencies shared by the activity, widget and tile. */
 class AppContainer(context: Context) {
+    /** For work that must finish after a screen closes (saving settings on the way out). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db: AppDb = Room.databaseBuilder(context, AppDb::class.java, "pulse.db").build()
     val settings = SettingsRepository(context)
     val secrets = SecretStore(context)

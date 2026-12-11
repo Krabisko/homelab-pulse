@@ -29,6 +29,11 @@
             </intent-filter>
         </activity>
 
+        <!-- One activity per screen so Android draws the back gesture itself, as in system Settings -->
+        <activity android:name=".ui.SettingsActivity" android:exported="false" />
+        <activity android:name=".ui.HelpActivity" android:exported="false" />
+        <activity android:name=".ui.EditActivity" android:exported="false" />
+
         <receiver
             android:name=".widget.StatusWidgetReceiver"
             android:exported="true"
