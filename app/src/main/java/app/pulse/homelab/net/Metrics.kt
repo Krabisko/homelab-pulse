@@ -11,13 +11,14 @@ data class Metrics(
     val rxBps: Long,
     val txBps: Long,
 ) {
-    /** `CPU 12% · RAM 9.1/62 GB · 54 °C · ↓1.2 MB/s ↑80 kB/s` */
+    /** `CPU 12% · RAM 9.1/62 GB · 54 °C · ↓1.2 MB/s ↑80 kB/s`; each value is kept whole when the line wraps. */
     fun line(): String = listOfNotNull(
         "CPU ${cpuPct.roundToInt()}%",
         "RAM ${gb(memUsedKb)}/${gb(memTotalKb)} GB",
         tempC?.let { "$it °C" },
-        "↓${rate(rxBps)} ↑${rate(txBps)}",
-    ).joinToString(" · ")
+        "↓${rate(rxBps)}",
+        "↑${rate(txBps)}",
+    ).joinToString(" · ") { it.replace(' ', NBSP) }
 
     /** Tile-sized: `12% · 54 °C`. */
     fun short(): String = listOfNotNull("${cpuPct.roundToInt()}%", tempC?.let { "$it °C" }).joinToString(" · ")
@@ -36,6 +37,8 @@ data class Metrics(
                 txBps = kv["tx"]?.toLongOrNull() ?: return null,
             )
         }
+
+        private const val NBSP = '\u00A0'
 
         private fun gb(kb: Long): String {
             val g = kb / 1024.0 / 1024.0

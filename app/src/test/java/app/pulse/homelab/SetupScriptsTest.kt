@@ -70,7 +70,8 @@ class SetupScriptsTest {
 
     @Test fun metricsParseAndFormat() {
         val m = Metrics.parse("cpu=12.3 mem_used=9542000 mem_total=65610408 temp=54 rx=1200000 tx=80000 extra=1")!!
-        assertEquals("CPU 12% · RAM 9.1/63 GB · 54 °C · ↓1.2 MB/s ↑80 kB/s", m.line().replace(',', '.'))
+        assertEquals("CPU 12% · RAM 9.1/63 GB · 54 °C · ↓1.2 MB/s · ↑80 kB/s", m.line().replace(',', '.').replace('\u00A0', ' '))
+        assertTrue("no break inside a value", '\u00A0' in m.line())
         assertNull(Metrics.parse("cpu=1 mem_used=1 mem_total=2 rx=1")) // no tx
         assertNull(Metrics.parse("garbage"))
         assertNull(Metrics.parse("cpu=x mem_used=1 mem_total=2 rx=1 tx=1"))

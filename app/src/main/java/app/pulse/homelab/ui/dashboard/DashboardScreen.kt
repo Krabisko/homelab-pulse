@@ -302,7 +302,8 @@ private fun MetricsLine(metrics: Metrics?, short: Boolean = false) {
             Text(
                 if (short) it.short() else it.line(),
                 style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
+                // The full line wraps on narrow cards instead of losing the network rates.
+                maxLines = if (short) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
