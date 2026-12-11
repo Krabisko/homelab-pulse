@@ -11,6 +11,22 @@ fun byCategory(servers: List<Server>): List<Pair<Category, List<Server>>> =
     servers.filterNot { it.isComputer }.groupBy { it.type.category }
         .let { g -> Category.entries.mapNotNull { c -> g[c]?.let { c to it } } }
 
+/**
+ * Moves [item] one place earlier (-1) or later (+1) among [siblings], the machines shown next to
+ * it. Both layouts read one global order, so this swaps the two machines' places in it and
+ * renumbers everything. Returns only the rows whose sortOrder changed.
+ */
+fun reorder(all: List<Server>, item: Server, siblings: List<Server>, delta: Int): List<Server> {
+    val i = siblings.indexOfFirst { it.id == item.id }
+    val other = siblings.getOrNull(i + delta) ?: return emptyList()
+    val order = all.toMutableList()
+    val a = order.indexOfFirst { it.id == item.id }
+    val b = order.indexOfFirst { it.id == other.id }
+    if (a < 0 || b < 0) return emptyList()
+    order[a] = other; order[b] = item
+    return order.mapIndexedNotNull { n, s -> s.copy(sortOrder = n).takeIf { s.sortOrder != n } }
+}
+
 data class HostNode(val host: Server, val children: List<Server>)
 
 /**

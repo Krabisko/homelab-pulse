@@ -78,6 +78,9 @@ interface ServerDao {
     @Upsert
     suspend fun upsert(server: Server): Long
 
+    @Upsert
+    suspend fun upsertAll(servers: List<Server>)
+
     @Delete
     suspend fun delete(server: Server)
 }

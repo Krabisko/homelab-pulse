@@ -69,6 +69,11 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
 
     fun pullRefresh() = viewModelScope.launch { refresh(showIndicator = true) }
 
+    /** Arrange mode: [delta] -1 moves [server] earlier among [siblings], +1 later. */
+    fun move(server: Server, siblings: List<Server>, delta: Int) = viewModelScope.launch {
+        c.db.servers().upsertAll(reorder(state.value.servers, server, siblings, delta))
+    }
+
     fun wake(server: Server) = pcAction(server.id, PcBusy.WAKING) { c.pc.wake(server) }
     fun suspendPc(server: Server) = pcAction(server.id, PcBusy.SUSPENDING) { c.pc.suspend(server) }
 

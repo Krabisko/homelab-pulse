@@ -101,7 +101,9 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
     val macValid = mac.isBlank() || macBytes != null
     val valid = name.isNotBlank() && host.isNotBlank() && portNum.isPort() && sshPortNum.isPort() && macValid
 
-    fun draft() = (existing ?: Server(name = "", host = "", type = type, checkPort = 0)).copy(
+    // A new machine goes to the end of the order, not the front.
+    fun draft() = (existing ?: Server(name = "", host = "", type = type, checkPort = 0,
+        sortOrder = (others.maxOfOrNull { it.sortOrder } ?: -1) + 1)).copy(
         name = name.trim(), host = host.trim(), type = type, checkPort = portNum ?: type.defaultPort,
         webUrl = webUrl.trim(), mac = macBytes?.let(WakeOnLan::formatMac).orEmpty(),
         sshUser = sshUser.trim(), sshPort = sshPortNum ?: 22,

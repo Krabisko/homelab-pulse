@@ -41,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -108,6 +110,15 @@ fun DashboardScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmSuspend by remember { mutableStateOf<Server?>(null) }
+    // Arrange mode: arrow buttons replace the status pills and taps stop opening web UIs.
+    var arranging by rememberSaveable { mutableStateOf(false) }
+    val mover: ((Server, List<Server>) -> Mover)? = if (!arranging) null else { s, siblings ->
+        val i = siblings.indexOfFirst { it.id == s.id }
+        Mover(
+            earlier = if (i > 0) ({ vm.move(s, siblings, -1) }) else null,
+            later = if (i in 0 until siblings.lastIndex) ({ vm.move(s, siblings, +1) }) else null,
+        )
+    }
 
     // Items composed in the first moments play the entrance; later ones (scrolling, edits) just appear.
     var entering by rememberSaveable { mutableStateOf(true) }
@@ -141,6 +152,9 @@ fun DashboardScreen(
                 title = { Text(state.settings.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 subtitle = { Text(subtitle(state, now)) },
                 actions = {
+                    if (state.servers.size > 1) {
+                        TextButton(onClick = { arranging = !arranging }) { Text(if (arranging) "Done" else "Arrange") }
+                    }
                     IconButton(onClick = onOpenHelp) {
                         Icon(painterResource(R.drawable.ic_help), contentDescription = "Setup and help")
                     }
@@ -196,6 +210,7 @@ fun DashboardScreen(
                             onWake = { vm.wake(pc) },
                             onSuspend = { confirmSuspend = pc },
                             onEdit = { onEditServer(pc.id) },
+                            mover = mover?.invoke(pc, state.computers),
                             modifier = Modifier.animateItem().entrance(o, entering),
                         )
                     }
@@ -214,7 +229,8 @@ fun DashboardScreen(
                                     pair.forEach { s ->
                                         ServerTile(
                                             server = s, reach = state.results[s.id], metrics = state.metrics[s.id],
-                                            onOpen = { open(s) }, onEdit = { onEditServer(s.id) },
+                                            onOpen = { if (!arranging) open(s) }, onEdit = { onEditServer(s.id) },
+                                            mover = mover?.invoke(s, list),
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -230,7 +246,9 @@ fun DashboardScreen(
                             val o = order++
                             item(key = "host-${node.host.id}") {
                                 HostCard(
-                                    node = node, state = state, onOpen = open, onEdit = onEditServer,
+                                    node = node, state = state, onOpen = { if (!arranging) open(it) }, onEdit = onEditServer,
+                                    hostMover = mover?.invoke(node.host, tree.map { it.host }),
+                                    childMover = mover?.let { m -> { child -> m(child, node.children) } },
                                     modifier = Modifier.animateItem().entrance(o, entering),
                                 )
                             }
@@ -340,6 +358,7 @@ private fun PcCard(
     onWake: () -> Unit,
     onSuspend: () -> Unit,
     onEdit: () -> Unit,
+    mover: Mover?,
     modifier: Modifier = Modifier,
 ) {
     val up = reach is Reach.Up
@@ -387,8 +406,12 @@ private fun PcCard(
                     )
                     MetricsLine(metrics.takeIf { up })
                 }
-                IconButton(onClick = onEdit) {
-                    Icon(painterResource(R.drawable.ic_edit), contentDescription = "Edit ${server.name}")
+                if (mover != null) {
+                    ArrangeButtons(mover, server.name, horizontal = false)
+                } else {
+                    IconButton(onClick = onEdit) {
+                        Icon(painterResource(R.drawable.ic_edit), contentDescription = "Edit ${server.name}")
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -439,6 +462,28 @@ private fun NoComputers(onSetup: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** Arrange-mode moves for one machine among its siblings; null where it can't go further. */
+private class Mover(val earlier: (() -> Unit)?, val later: (() -> Unit)?)
+
+/** ← → on tiles (they flow across the grid), ↑ ↓ on cards and tree rows. */
+@Composable
+private fun ArrangeButtons(mover: Mover, name: String, horizontal: Boolean) {
+    Row {
+        listOf(mover.earlier to "earlier", mover.later to "later").forEach { (move, word) ->
+            // The back arrow points left; turn it to point the way this button moves.
+            val turn = when {
+                horizontal && word == "earlier" -> 0f
+                horizontal -> 180f
+                word == "earlier" -> 90f
+                else -> -90f
+            }
+            FilledTonalIconButton(onClick = { move?.invoke() }, enabled = move != null) {
+                Icon(painterResource(R.drawable.ic_arrow_back), "Move $name $word", Modifier.rotate(turn))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.pressable(shape: Shape, onOpen: () -> Unit, onEdit: () -> Unit) =
     clip(shape).combinedClickable(onClick = onOpen, onLongClick = onEdit, onLongClickLabel = "Edit")
@@ -450,6 +495,7 @@ private fun ServerTile(
     metrics: Metrics?,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
+    mover: Mover?,
     modifier: Modifier = Modifier,
 ) {
     val status = MaterialTheme.statusColors
@@ -467,7 +513,8 @@ private fun ServerTile(
                     MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Spacer(Modifier.weight(1f))
-                StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+                if (mover != null) ArrangeButtons(mover, server.name, horizontal = true)
+                else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
             }
             Spacer(Modifier.height(12.dp))
             Text(server.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -489,6 +536,8 @@ private fun HostCard(
     state: DashboardState,
     onOpen: (Server) -> Unit,
     onEdit: (Long) -> Unit,
+    hostMover: Mover?,
+    childMover: ((Server) -> Mover)?,
     modifier: Modifier = Modifier,
 ) {
     val status = MaterialTheme.statusColors
@@ -522,7 +571,8 @@ private fun HostCard(
                 )
                 MetricsLine(state.metrics[host.id].takeIf { reach is Reach.Up })
             }
-            StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+            if (hostMover != null) ArrangeButtons(hostMover, host.name, horizontal = false)
+            else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
         }
         if (node.children.isNotEmpty()) {
             Column(Modifier.padding(start = 40.dp, end = 12.dp, bottom = 12.dp)) {
@@ -540,7 +590,8 @@ private fun HostCard(
                             Text(child.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             MetricsLine(state.metrics[child.id].takeIf { r is Reach.Up }, short = true)
                         }
-                        StatusPill(r, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+                        if (childMover != null) ArrangeButtons(childMover(child), child.name, horizontal = false)
+                        else StatusPill(r, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
                     }
                 }
             }
