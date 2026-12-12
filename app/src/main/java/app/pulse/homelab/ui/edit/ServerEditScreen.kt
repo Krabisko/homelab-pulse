@@ -104,7 +104,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 alert = s.alert; specs = s.specs
                 termUser = s.termUser
                 connector = Connector.fromName(s.connector); connectorUrl = s.connectorUrl
-                hasToken = c.secrets.get("svc_${s.id}") != null
+                hasToken = runCatching { c.secrets.get("svc_${s.id}") != null }.getOrDefault(false)
             }
             loaded = true
         }
@@ -339,6 +339,8 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 onClick = {
                     scope.launch {
                         val id = dao.upsert(draft()).takeIf { it > 0 } ?: existing!!.id
+                        // A saved token belongs to the service it was typed for, so it is dropped when the service or address changes.
+                        if (existing != null && token.isBlank() && (connector?.name.orEmpty() != existing!!.connector || connectorUrl.trim() != existing!!.connectorUrl)) c.secrets.delete("svc_$id")
                         if (connector?.needsToken == true && token.isNotBlank()) c.secrets.put("svc_$id", token.toByteArray())
                         if (connector == null) c.secrets.delete("svc_$id")
                         onDone()

@@ -64,7 +64,14 @@ object Services {
             val issues = json.parseToJsonElement(get("$base/api/v3/health", h)).jsonArray.size
             "${c.label}: $queued queued" + if (issues > 0) " · $issues health issue${if (issues > 1) "s" else ""}" else ""
         }
-        Connector.NUT -> nut(host, base.substringAfterLast(':').toIntOrNull() ?: c.defaultPort)
+        Connector.NUT -> nutTarget(base, host, c.defaultPort).let { (h, p) -> nut(h, p) }
+    }
+
+    /** NUT address: "host", "host:port" or a URL; a blank field falls back to the machine's own host. */
+    fun nutTarget(base: String, ownHost: String, defaultPort: Int): Pair<String, Int> {
+        val t = base.removePrefix("http://").removePrefix("https://").trimEnd('/')
+        val h = t.substringBeforeLast(':').takeIf { it.isNotBlank() } ?: ownHost
+        return h to (t.substringAfterLast(':', "").toIntOrNull() ?: defaultPort)
     }
 
     private fun pihole(base: String, token: String): String {

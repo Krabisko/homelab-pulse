@@ -38,7 +38,9 @@ fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) 
     var scanning by remember { mutableStateOf(true) }
     var offline by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf(emptyList<Found>()) }
+    val allowed = context.checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) == android.content.pm.PackageManager.PERMISSION_GRANTED
     LaunchedEffect(Unit) {
+        if (!allowed) { scanning = false; return@LaunchedEffect }
         val known = c.db.servers().getAll().map { it.host }.toSet()
         val r = Discovery.scan(context)
         offline = r == null
@@ -55,6 +57,7 @@ fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) 
             item {
                 Text(
                     when {
+                        !allowed -> "Allow Nearby devices for Pulse in Android settings (App info → Permissions), then scan again."
                         scanning -> "Scanning your Wi-Fi subnet for SSH, web UI, Proxmox, Home Assistant and Jellyfin ports…"
                         offline -> "Connect to your home Wi-Fi (not the VPN) to scan."
                         found.isEmpty() -> "Nothing new found. Machines you already added are hidden."

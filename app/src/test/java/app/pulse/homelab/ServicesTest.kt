@@ -84,3 +84,12 @@ class ServicesTest {
         h.stop(0)
     }
 }
+
+class NutTargetTest {
+    @Test fun hostAndPortComeFromTheFieldElseTheMachine() {
+        assertEquals("10.0.0.9" to 3493, Services.nutTarget("10.0.0.9:3493", "10.0.0.2", 3493))
+        assertEquals("10.0.0.9" to 3494, Services.nutTarget("10.0.0.9:3494", "10.0.0.2", 3493))
+        assertEquals("10.0.0.9" to 3493, Services.nutTarget("10.0.0.9", "10.0.0.2", 3493))
+        assertEquals("10.0.0.2" to 3493, Services.nutTarget("http://10.0.0.2:3493", "10.0.0.2", 3493))
+    }
+}

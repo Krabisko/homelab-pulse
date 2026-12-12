@@ -62,18 +62,21 @@ object Discovery {
         return null
     }
 
-    /** Every host address of the /24 around [ip] (a bigger subnet is capped to it), without [ip] itself. */
-    fun candidates(ip: ByteArray): List<String> {
-        val base = ip.take(3).joinToString(".") { (it.toInt() and 0xFF).toString() }
-        val own = ip[3].toInt() and 0xFF
-        return (1..254).filter { it != own }.map { "$base.$it" }
+    /** Host addresses of the subnet [ip]/[prefix] without [ip] itself; a subnet bigger than a /24 is cut to the /24 around [ip]. */
+    fun candidates(ip: ByteArray, prefix: Int): List<String> {
+        val addr = ip.fold(0L) { acc, b -> (acc shl 8) or (b.toLong() and 0xFF) }
+        val p = prefix.coerceIn(24, 30)
+        val mask = (0xFFFFFFFFL shl (32 - p)) and 0xFFFFFFFFL
+        val net = addr and mask
+        val last = net or (mask.inv() and 0xFFFFFFFFL)
+        return ((net + 1) until last).filter { it != addr }.map { a -> (3 downTo 0).joinToString(".") { ((a shr (it * 8)) and 0xFF).toString() } }
     }
 
     /** TCP-connect scan, 100 at a time. Reverse DNS is asked only for hosts that answered. */
     suspend fun scan(context: Context): List<Found>? = coroutineScope {
-        val (ip, _) = localAddress(context) ?: return@coroutineScope null
+        val (ip, prefix) = localAddress(context) ?: return@coroutineScope null
         val gate = Semaphore(100)
-        val open = candidates(ip).flatMap { host -> PORTS.map { host to it } }.map { (host, port) ->
+        val open = candidates(ip, prefix).flatMap { host -> PORTS.map { host to it } }.map { (host, port) ->
             async(Dispatchers.IO) { gate.withPermit { (host to port).takeIf { openPort(host, port) } } }
         }.awaitAll().filterNotNull().groupBy({ it.first }, { it.second })
         open.map { (host, ports) ->

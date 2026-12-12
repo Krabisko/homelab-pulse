@@ -22,10 +22,14 @@ class DiscoveryTest {
         assertEquals("1.2.3.4", app.pulse.homelab.net.Found("1.2.3.4", listOf(80), null, null).name)
     }
 
-    @Test fun candidatesCoverTheSubnetWithoutSelf() {
-        val c = Discovery.candidates(byteArrayOf(192.toByte(), 168.toByte(), 1, 50))
-        assertEquals(253, c.size)
-        assertEquals(false, "192.168.1.50" in c)
-        assertEquals("192.168.1.1", c.first())
+    @Test fun candidatesFollowThePrefixAndStopAtA24() {
+        val me = byteArrayOf(192.toByte(), 168.toByte(), 1, 50)
+        val c24 = Discovery.candidates(me, 24)
+        assertEquals(253, c24.size)
+        assertEquals(false, "192.168.1.50" in c24)
+        assertEquals("192.168.1.1", c24.first())
+        assertEquals(listOf("192.168.1.1", "192.168.1.2", "192.168.1.3"), Discovery.candidates(byteArrayOf(192.toByte(), 168.toByte(), 1, 4), 29).take(3))
+        assertEquals(5, Discovery.candidates(byteArrayOf(192.toByte(), 168.toByte(), 1, 129.toByte()), 29).size) // .129 in .128/29: 6 hosts minus self
+        assertEquals(253, Discovery.candidates(me, 16).size) // bigger than a /24 is cut to it
     }
 }
