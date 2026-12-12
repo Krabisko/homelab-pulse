@@ -23,4 +23,12 @@ class BackupTest {
         val text = """{"version":1,"future":1,"settings":{"title":"X","zzz":2},"servers":[]}"""
         assertEquals("X", json.decodeFromString<BackupFile>(text).settings.title)
     }
+
+    @Test fun tokenAndHistoryStayOnlyWhileTheMachineTargetIsUnchanged() {
+        val a = Server(id = 1, name = "a", host = "10.0.0.4", type = ServerType.OTHER, checkPort = 80, connector = "JELLYFIN", connectorUrl = "http://10.0.0.4:8096")
+        assertEquals(true, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(name = "renamed")))
+        assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(host = "10.9.9.9")))
+        assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(connectorUrl = "http://evil:1")))
+        assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(null, a))
+    }
 }

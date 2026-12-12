@@ -13,10 +13,20 @@ object Backup {
     suspend fun export(db: ServerDao, settings: SettingsRepository): String =
         json.encodeToString(BackupFile(settings = settings.current(), servers = db.getAll()))
 
-    /** Machines are matched by id: same id is overwritten, others are kept. Returns the machine count. */
-    suspend fun import(text: String, db: ServerDao, settings: SettingsRepository): Int {
-        val f = json.decodeFromString<BackupFile>(text)
-        require(f.version == 1) { "Unsupported backup version ${f.version}" }
+    /** True when [new] still points at the same host and service as [old], so its token and history still belong to it. */
+    fun sameTarget(old: Server?, new: Server) = old != null && old.host == new.host && old.connector == new.connector && old.connectorUrl == new.connectorUrl
+
+    fun parse(text: String): BackupFile = json.decodeFromString<BackupFile>(text).also { require(it.version == 1) { "Unsupported backup version ${it.version}" } }
+
+    /**
+     * Machines are matched by id: same id is overwritten, others are kept. Tokens and history belong to an id, so
+     * where the row now points somewhere else (another host or service) they are dropped, not handed to a different machine.
+     */
+    suspend fun import(f: BackupFile, db: ServerDao, checks: CheckDao, secrets: SecretStore, settings: SettingsRepository): Int {
+        for (s in f.servers) {
+            val old = db.get(s.id)
+            if (!sameTarget(old, s)) { secrets.delete("svc_${s.id}"); checks.deleteFor(s.id) }
+        }
         db.upsertAll(f.servers)
         settings.save(f.settings)
         return f.servers.size

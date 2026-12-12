@@ -40,15 +40,17 @@ class StatusChecker(
     suspend fun checkAll(): CheckResults = coroutineScope {
         val servers = dao.getAll()
         val results = servers.map { srv -> async { srv to Reachability.check(srv.host, srv.checkPort) } }.awaitAll()
-        val metrics = results.filter { (srv, r) -> r is Reach.Up && srv.sshUser.isNotBlank() }
-            .map { (srv, _) -> async { stats(srv)?.let { srv.id to it } } }.awaitAll().filterNotNull().toMap()
-        // shortcut: fills blank specs only; clear the field in the editor to fetch again.
-        servers.filter { it.specs.isBlank() }.forEach { srv ->
-            metrics[srv.id]?.specs?.let { dao.upsert(srv.copy(specs = "$it · ${Metrics.gb(metrics[srv.id]!!.memTotalKb)} GB RAM")) }
-        }
+        val up = results.filter { it.second is Reach.Up }
         val now = System.currentTimeMillis()
-        val services = results.filter { (srv, r) -> r is Reach.Up && srv.connector.isNotBlank() }
-            .map { (srv, _) -> async { service(srv, now)?.let { srv.id to it } } }.awaitAll().filterNotNull().toMap()
+        // Stats (SSH) and service reads run side by side, so a slow one does not hold up the other.
+        val metricsJob = async { up.filter { it.first.sshUser.isNotBlank() }.map { (srv, _) -> async { stats(srv)?.let { srv.id to it } } }.awaitAll().filterNotNull().toMap() }
+        val servicesJob = async { up.filter { it.first.connector.isNotBlank() }.map { (srv, _) -> async { service(srv, now)?.let { srv.id to it } } }.awaitAll().filterNotNull().toMap() }
+        val metrics = metricsJob.await()
+        val services = servicesJob.await()
+        // Only the specs column is written: saving the whole row read earlier would undo an edit made meanwhile.
+        servers.filter { it.specs.isBlank() }.forEach { srv ->
+            metrics[srv.id]?.specs?.let { dao.setSpecsIfBlank(srv.id, "$it · ${Metrics.gb(metrics[srv.id]!!.memTotalKb)} GB RAM") }
+        }
         record(results, now)
         settings.saveStatus(snapshot(results, now))
         runCatching { StatusWidget().updateAll(context) }

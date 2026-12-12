@@ -89,16 +89,12 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
             snackbar.showSnackbar(msg)
         }
     }
+    var pending by remember { mutableStateOf<app.pulse.homelab.data.BackupFile?>(null) }
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            val msg = runCatching {
-                val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
-                val n = Backup.import(text, c.db.servers(), c.settings)
-                s = c.settings.current()
-                runCatching { StatusWidget().updateAll(context) }
-                "Restored $n machines"
-            }.getOrElse { "Import failed: ${it.message}" }
-            snackbar.showSnackbar(msg)
+            runCatching {
+                pending = Backup.parse(context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() })
+            }.onFailure { snackbar.showSnackbar("Import failed: ${it.message}") }
         }
     }
     // The NIC is written into the relay script, so it must be a plain interface name.
@@ -119,6 +115,29 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 runCatching { StatusWidget().updateAll(context) }
             }
         }
+    }
+
+    pending?.let { f ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Restore ${f.servers.size} machines?") },
+            text = { Text("Machines with the same id are overwritten and your settings are replaced. Service tokens and history of machines that now point somewhere else are removed; enter the tokens again.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    pending = null
+                    scope.launch {
+                        val msg = runCatching {
+                            Backup.import(f, c.db.servers(), c.db.checks(), c.secrets, c.settings)
+                            s = c.settings.current()
+                            runCatching { StatusWidget().updateAll(context) }
+                            "Restored ${f.servers.size} machines"
+                        }.getOrElse { "Import failed: ${it.message}" }
+                        snackbar.showSnackbar(msg)
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { pending = null }) { Text("Cancel") } },
+        )
     }
 
     Scaffold(

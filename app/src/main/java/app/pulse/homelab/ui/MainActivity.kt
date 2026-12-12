@@ -50,11 +50,7 @@ class MainActivity : ComponentActivity() {
             PulseTheme { AppLock(c) {
                 var granted by remember { mutableStateOf(hasLocalNetwork()) }
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-                val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-                LaunchedEffect(Unit) {
-                    if (!granted) ask.launch(LOCAL_NETWORK)
-                    else if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+                LaunchedEffect(Unit) { if (!granted) ask.launch(LOCAL_NETWORK) }
                 DashboardScreen(
                     vm = viewModel { DashboardViewModel(c) },
                     needsLocalNetwork = !granted,

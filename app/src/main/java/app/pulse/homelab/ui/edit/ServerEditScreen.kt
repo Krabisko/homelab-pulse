@@ -82,6 +82,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
     var sshPort by remember { mutableStateOf("22") }
     var parentId by remember { mutableStateOf<Long?>(null) }
     var alert by remember { mutableStateOf(false) }
+    val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     var specs by remember { mutableStateOf("") }
     var connector by remember { mutableStateOf<Connector?>(null) }
     var connectorUrl by remember { mutableStateOf("") }
@@ -211,7 +212,11 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                androidx.compose.material3.Switch(checked = alert, onCheckedChange = { alert = it })
+                androidx.compose.material3.Switch(checked = alert, onCheckedChange = {
+                    alert = it
+                    // Asked here, when it is needed, not at launch.
+                    if (it && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                })
             }
 
             Section("Service status (optional)")

@@ -46,6 +46,12 @@ fun AppLock(c: AppContainer, content: @Composable () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) { if (!LockState.unlocked()) open = false }
 
     val lockOn = settings?.appLock
+    // Recents would otherwise keep a screenshot of the dashboard while the lock is on.
+    val window = androidx.activity.compose.LocalActivity.current?.window
+    LaunchedEffect(lockOn) {
+        if (lockOn == true) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
     if (lockOn == null) return // settings not read yet: draw nothing rather than flash the content
     if (!lockOn || open) { content(); return }
 

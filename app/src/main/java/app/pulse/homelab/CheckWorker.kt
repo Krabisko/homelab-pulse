@@ -6,8 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.app.PendingIntent
 import android.app.Notification
 import kotlinx.coroutines.flow.first
@@ -27,22 +25,15 @@ class CheckWorker(private val ctx: Context, params: WorkerParameters) : Coroutin
         val entries = ctx.container.settings.lastStatus.first().entries
         val alerting = ctx.container.db.servers().getAll().filter { it.alert }.map { it.id }.toSet()
         val prefs = ctx.getSharedPreferences("alerts", Context.MODE_PRIVATE)
+        val fails = entries.associate { it.id to prefs.getInt("fail_${it.id}", 0) }.toMutableMap()
+        val sent = entries.map { it.id }.filter { prefs.getBoolean("sent_$it", false) }.toMutableSet()
         // Not on Wi-Fi/Ethernet/VPN, or nothing at all answers: the path is broken, not the machines.
         val pathOk = NetworkInfo.hasPath(ctx) && entries.any { it.up }
-        val ed = prefs.edit()
-        for (e in entries) {
-            val key = "fail_${e.id}"
-            if (e.id !in alerting) continue
-            if (e.up) { ed.putInt(key, 0); ed.remove("sent_${e.id}"); continue }
-            if (!pathOk) continue
-            val fails = prefs.getInt(key, 0) + 1
-            ed.putInt(key, fails)
-            if (fails >= FAILS_BEFORE_ALERT && !prefs.getBoolean("sent_${e.id}", false)) {
-                notify(e.id.toInt(), e.name)
-                ed.putBoolean("sent_${e.id}", true)
-            }
-        }
-        ed.apply()
+        val toNotify = decideAlerts(entries, alerting, pathOk, fails, sent)
+        prefs.edit().apply {
+            entries.forEach { putInt("fail_${it.id}", fails[it.id] ?: 0); putBoolean("sent_${it.id}", it.id in sent) }
+        }.apply()
+        toNotify.forEach { notify(it.id.toInt(), it.name) }
         return Result.success()
     }
 
@@ -58,7 +49,6 @@ class CheckWorker(private val ctx: Context, params: WorkerParameters) : Coroutin
 
     companion object {
         private const val CHANNEL = "down"
-        private const val FAILS_BEFORE_ALERT = 2
 
         fun schedule(ctx: Context) = WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
             "check", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<CheckWorker>(15, TimeUnit.MINUTES).build(),

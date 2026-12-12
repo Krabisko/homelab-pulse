@@ -102,6 +102,9 @@ interface ServerDao {
     @Upsert
     suspend fun upsert(server: Server): Long
 
+    @Query("UPDATE servers SET specs = :specs WHERE id = :id AND specs = ''")
+    suspend fun setSpecsIfBlank(id: Long, specs: String)
+
     @Upsert
     suspend fun upsertAll(servers: List<Server>)
 
