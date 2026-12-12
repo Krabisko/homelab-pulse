@@ -120,7 +120,7 @@ class EditActivity : ComponentActivity() {
 
         fun intent(from: android.content.Context, f: Found) = Intent(from, EditActivity::class.java)
             .putExtra(HOST, f.ip).putExtra(NAME, f.name).putExtra(TYPE, f.type.name)
-            .putExtra(PORT, f.ports.firstOrNull { it != 22 } ?: 22)
+            .putExtra(PORT, listOf(443, 8006, 8123, 8096, 80, 22).first { it in f.ports })
     }
 }
 

@@ -35,9 +35,10 @@ enum class ServerType(val label: String, val defaultPort: Int, val defaultScheme
 
     /** Web UI URL suggested for a new server of this type, or null when it has none. */
     fun defaultWebUrl(host: String, port: Int): String? = when {
-        defaultScheme.isEmpty() || host.isBlank() -> null
-        port == 443 && defaultScheme == "https" -> "https://$host"
-        port == 80 && defaultScheme == "http" -> "http://$host"
+        host.isBlank() -> null
+        port == 443 -> "https://$host"
+        port == 80 -> "http://$host"
+        defaultScheme.isEmpty() -> null
         else -> "$defaultScheme://$host:$port"
     }
 }
