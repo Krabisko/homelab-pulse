@@ -11,6 +11,22 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.height
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideOutHorizontally
@@ -99,16 +115,15 @@ fun MainScreen(
     // In landscape the pill sits at the left edge, after any cutout or system bar there.
     val startInset = WindowInsets.safeDrawing.asPaddingValues().calculateLeftPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
     val sideSpace = PILL_SPACE + startInset
-    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    // Whole-screen moves use a critically damped spring: the expressive bounce looks like wobble at this size.
-    val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedContent(
             targetState = tab,
+            // Material "fade through" for top-level destinations: the old page fades out fast, then the new one
+            // fades in while growing slightly from 92%. No slide, so nothing implies an order between tabs.
             transitionSpec = {
-                val dir = if (targetState > initialState) 1 else -1
-                // Fade through: the old page leaves first, then the new one arrives, so the two never show at once.
-                (fadeIn(tween(210, delayMillis = 90)) + slideInHorizontally(slide) { it / 8 * dir }) togetherWith (fadeOut(tween(90)) + slideOutHorizontally(slide) { -it / 8 * dir })
+                (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+                    scaleIn(tween(300, delayMillis = 90, easing = EmphasizedDecelerate), initialScale = 0.92f)) togetherWith
+                    fadeOut(tween(90, easing = FastOutLinearInEasing)) using SizeTransform(clip = false)
             },
             label = "tab",
         ) { t ->
@@ -138,29 +153,41 @@ fun MainScreen(
             modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(start = 12.dp),
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
-            Tab.entries.forEachIndexed { i, t ->
-                if (tab == i) FilledTonalIconButton(onClick = {}) { Icon(painterResource(t.icon), t.label) }
-                else IconButton(onClick = { tab = i }) { Icon(painterResource(t.icon), t.label) }
-            }
+            Tab.entries.forEachIndexed { i, t -> PillItem(tab == i, t.label, t.icon, showLabel = false) { tab = i } }
         } else HorizontalFloatingToolbar(
             expanded = true,
             modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(bottom = 12.dp),
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
-            // The current tab shows its name; the others are icons.
-            Tab.entries.forEachIndexed { i, t ->
-                // The label grows in and out as the selection moves.
-                AnimatedContent(
-                    tab == i,
-                    transitionSpec = { (fadeIn(effects) + expandHorizontally()) togetherWith (fadeOut(effects) + shrinkHorizontally()) },
-                    label = "pillItem",
-                ) { selected ->
-                    if (selected) FilledTonalButton(onClick = {}) { Icon(painterResource(t.icon), null); Spacer(Modifier.width(8.dp)); Text(t.label) }
-                    else IconButton(onClick = { tab = i }) { Icon(painterResource(t.icon), t.label) }
-                }
-            }
+            // The selected tab shows its name; the highlight and the label grow and fade as the selection moves.
+            Tab.entries.forEachIndexed { i, t -> PillItem(tab == i, t.label, t.icon, showLabel = true) { tab = i } }
         }
     }
 }
 
+/** One tab in the pill: a single composable per tab, so selecting animates colour and width instead of swapping widgets. */
+@Composable
+private fun PillItem(selected: Boolean, label: String, icon: Int, showLabel: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+    val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, fade, label = "pillBg")
+    val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, fade, label = "pillFg")
+    Row(
+        Modifier.height(48.dp).clip(CircleShape).background(bg)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp)
+            .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = label, tint = fg)
+        AnimatedVisibility(
+            showLabel && selected,
+            enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) + expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()) + shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
+        ) { Text(label, Modifier.padding(start = 8.dp), color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+    }
+}
+
 private val PILL_SPACE = 88.dp
+
+private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
