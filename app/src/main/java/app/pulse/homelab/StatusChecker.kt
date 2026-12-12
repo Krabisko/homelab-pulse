@@ -2,7 +2,10 @@ package app.pulse.homelab
 
 import android.content.Context
 import androidx.glance.appwidget.updateAll
+import app.pulse.homelab.data.Check
+import app.pulse.homelab.data.History
 import app.pulse.homelab.data.Server
+import app.pulse.homelab.net.NetworkInfo
 import app.pulse.homelab.data.ServerDao
 import app.pulse.homelab.data.SettingsRepository
 import app.pulse.homelab.data.StatusSnapshot
@@ -41,9 +44,22 @@ class StatusChecker(
             metrics[srv.id]?.specs?.let { dao.upsert(srv.copy(specs = "$it · ${Metrics.gb(metrics[srv.id]!!.memTotalKb)} GB RAM")) }
         }
         val now = System.currentTimeMillis()
+        record(results, now)
         settings.saveStatus(snapshot(results, now))
         runCatching { StatusWidget().updateAll(context) }
         CheckResults(results.associate { it.first.id to it.second }, metrics, now)
+    }
+
+    /** Samples go to the history only when the phone has a path and something answered, so "VPN off" never counts as downtime. */
+    private suspend fun record(results: List<Pair<Server, Reach>>, now: Long) {
+        if (!NetworkInfo.hasPath(context) || results.none { it.second is Reach.Up }) return
+        val checks = context.container.db.checks()
+        for ((srv, r) in results) {
+            val up = r is Reach.Up
+            val last = checks.last(srv.id)
+            if (last == null || last.up != up || now - last.at >= History.MIN_GAP_MS) checks.insert(Check(serverId = srv.id, at = now, up = up))
+        }
+        checks.prune(now - History.KEEP_MS)
     }
 
     /** Any failure (no stats key on that machine yet, host key changed) just hides the metrics line. */

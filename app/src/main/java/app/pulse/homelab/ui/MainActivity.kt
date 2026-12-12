@@ -22,6 +22,7 @@ import app.pulse.homelab.ui.dashboard.DashboardViewModel
 import app.pulse.homelab.ui.edit.ServerEditScreen
 import app.pulse.homelab.ui.help.HelpScreen
 import app.pulse.homelab.ui.settings.SettingsScreen
+import app.pulse.homelab.ui.history.HistoryScreen
 import app.pulse.homelab.ui.theme.PulseTheme
 
 /**
@@ -98,5 +99,19 @@ class EditActivity : ComponentActivity() {
         private const val ID = "id"
         fun intent(from: ComponentActivity, id: Long?) =
             Intent(from, EditActivity::class.java).putExtra(ID, id ?: -1)
+    }
+}
+
+class HistoryActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val id = intent.getLongExtra(ID, -1)
+        setContent { PulseTheme { AppLock(container) { HistoryScreen(id, container, onBack = ::finish) } } }
+    }
+
+    companion object {
+        private const val ID = "id"
+        fun intent(from: android.content.Context, id: Long) = Intent(from, HistoryActivity::class.java).putExtra(ID, id)
     }
 }

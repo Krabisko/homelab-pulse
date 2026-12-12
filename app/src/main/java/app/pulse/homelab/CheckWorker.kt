@@ -16,6 +16,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.pulse.homelab.net.NetworkInfo
 import app.pulse.homelab.ui.MainActivity
 import java.util.concurrent.TimeUnit
 
@@ -27,7 +28,7 @@ class CheckWorker(private val ctx: Context, params: WorkerParameters) : Coroutin
         val alerting = ctx.container.db.servers().getAll().filter { it.alert }.map { it.id }.toSet()
         val prefs = ctx.getSharedPreferences("alerts", Context.MODE_PRIVATE)
         // Not on Wi-Fi/Ethernet/VPN, or nothing at all answers: the path is broken, not the machines.
-        val pathOk = hasPath() && entries.any { it.up }
+        val pathOk = NetworkInfo.hasPath(ctx) && entries.any { it.up }
         val ed = prefs.edit()
         for (e in entries) {
             val key = "fail_${e.id}"
@@ -43,14 +44,6 @@ class CheckWorker(private val ctx: Context, params: WorkerParameters) : Coroutin
         }
         ed.apply()
         return Result.success()
-    }
-
-    private fun hasPath(): Boolean {
-        val cm = ctx.getSystemService(ConnectivityManager::class.java)
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     private fun notify(id: Int, name: String) {

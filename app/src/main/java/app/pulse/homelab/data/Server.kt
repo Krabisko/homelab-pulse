@@ -91,7 +91,8 @@ interface ServerDao {
     suspend fun delete(server: Server)
 }
 
-@Database(entities = [Server::class], version = 3, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
+@Database(entities = [Server::class, Check::class], version = 4, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
 abstract class AppDb : RoomDatabase() {
     abstract fun servers(): ServerDao
+    abstract fun checks(): CheckDao
 }

@@ -24,6 +24,15 @@ class NetworkInfo(context: Context) {
     }
 
     companion object {
+        /** Wi-Fi, Ethernet or VPN is up: a machine that does not answer is really down, not just out of reach. */
+        fun hasPath(context: Context): Boolean {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }
+
         fun broadcastFor(ip: ByteArray, prefix: Int): String {
             val addr = ip.fold(0L) { acc, b -> (acc shl 8) or (b.toLong() and 0xFF) }
             val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL

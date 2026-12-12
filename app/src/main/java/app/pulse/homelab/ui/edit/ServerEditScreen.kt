@@ -65,6 +65,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var loaded by remember { mutableStateOf(serverId == null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var existing by remember { mutableStateOf<Server?>(null) }
     var others by remember { mutableStateOf(emptyList<Server>()) }
     var name by remember { mutableStateOf("") }
@@ -124,6 +125,9 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
                 },
                 actions = {
                     if (existing != null) {
+                        androidx.compose.material3.TextButton(onClick = {
+                            context.startActivity(app.pulse.homelab.ui.HistoryActivity.intent(context, existing!!.id))
+                        }) { Text("History") }
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(painterResource(R.drawable.ic_delete), "Delete")
                         }
@@ -290,7 +294,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    scope.launch { existing?.let { dao.delete(it) }; onDone() }
+                    scope.launch { existing?.let { dao.delete(it); c.db.checks().deleteFor(it.id) }; onDone() }
                 }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
