@@ -76,12 +76,6 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
         c.db.servers().upsertAll(reorder(state.value.servers, server, siblings, delta))
     }
 
-    /** Writes the order left by a drag: each machine's place in [ids] becomes its sortOrder (changed rows only). */
-    fun saveOrder(ids: List<Long>) = viewModelScope.launch {
-        val byId = state.value.servers.associateBy { it.id }
-        c.db.servers().upsertAll(ids.mapIndexedNotNull { n, id -> byId[id]?.takeIf { it.sortOrder != n }?.copy(sortOrder = n) })
-    }
-
     fun wake(server: Server) = pcAction(server.id, PcBusy.WAKING) { c.pc.wake(server) }
     fun suspendPc(server: Server) = pcAction(server.id, PcBusy.SUSPENDING) { c.pc.suspend(server) }
 

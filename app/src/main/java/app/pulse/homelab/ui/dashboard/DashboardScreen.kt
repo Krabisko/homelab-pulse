@@ -26,12 +26,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.MediumFloatingActionButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.rememberUpdatedState
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,12 +114,8 @@ fun DashboardScreen(
     val rawState by vm.state.collectAsStateWithLifecycle()
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    // Drag and drop reorders this local list at once; the database is written when the drag ends.
-    var order by remember(rawState.servers) { mutableStateOf(rawState.servers.map { it.id }) }
-    val orderNow by rememberUpdatedState(order)
-    val byId = remember(rawState.servers) { rawState.servers.associateBy { it.id } }
-    // Derived lists are remembered so a drag step or a clock tick does not rebuild every card's inputs.
-    val ordered = remember(order, byId) { order.mapNotNull(byId::get) }
+    // Derived lists are remembered so a clock tick does not rebuild every card's inputs.
+    val ordered = rawState.servers
     // Search narrows the machines drawn; everything below reads this filtered copy.
     val shown = remember(ordered, query) { if (query.isBlank()) ordered else ordered.filter { it.matches(query) } }
     val state = remember(rawState, shown) { rawState.copy(servers = shown) }
@@ -156,8 +148,8 @@ fun DashboardScreen(
         else if (server.webUrl.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server.webUrl))) }
         else onEditServer(server.id)
     }
-    // Tree children are not grid items, so they keep arrow buttons, shown in edit mode.
-    val childMover: ((Server, List<Server>) -> Mover)? = if (!editing) null else { s, siblings ->
+    // Edit mode also shows arrow buttons: they move a machine one place among its neighbours.
+    val mover: ((Server, List<Server>) -> Mover)? = if (!editing) null else { s, siblings ->
         val i = siblings.indexOfFirst { it.id == s.id }
         Mover(
             earlier = if (i > 0) ({ vm.move(s, siblings, -1) }) else null,
@@ -166,26 +158,6 @@ fun DashboardScreen(
     }
 
     val gridState = rememberLazyGridState()
-    // A machine only moves among its own group (computers, one tile category, or the host cards).
-    fun group(key: Any?): String? {
-        val k = key as? String ?: return null
-        val id = k.substringAfter('-', "").toLongOrNull() ?: return null
-        return when {
-            k.startsWith("pc-") -> "pc"
-            k.startsWith("host-") -> "host"
-            k.startsWith("tile-") -> byId[id]?.type?.category?.name
-            else -> null
-        }
-    }
-    val reorder = rememberReorderableLazyGridState(gridState) { from, to ->
-        val g = group(from.key)
-        if (g != null && g == group(to.key)) {
-            val a = (from.key as String).substringAfter('-').toLong(); val b = (to.key as String).substringAfter('-').toLong()
-            order = order.toMutableList().also { it.remove(a); it.add(it.indexOf(b).let { i -> if (i < 0) it.size else i }, a) }
-        }
-    }
-    val dragDone = { vm.saveOrder(orderNow) }
-
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -218,8 +190,6 @@ fun DashboardScreen(
         val showSummary = query.isBlank() && rawState.servers.isNotEmpty()
         PullToRefreshBox(
             isRefreshing = state.refreshing,
-            // A downward drag must move the card, not start a refresh.
-            enabled = !reorder.isAnyItemDragging,
             onRefresh = { vm.pullRefresh() },
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
@@ -252,13 +222,13 @@ fun DashboardScreen(
                     computers.forEach { pc ->
                         val ord = o++
                         item(key = "pc-${pc.id}", span = { GridItemSpan(maxLineSpan) }) {
-                            ReorderableItem(reorder, key = "pc-${pc.id}") { dragging ->
+                            run {
                                 PcCard(
                                     server = pc, reach = state.results[pc.id], metrics = state.metrics[pc.id], service = state.services[pc.id],
                                     busy = state.busy[pc.id], onWake = { vm.wake(pc) }, onSuspend = { confirmSuspend = pc },
                                     onEdit = { onEditServer(pc.id) }, editing = editing,
-                                    modifier = Modifier.entrance(ord, entering).dragLook(dragging)
-                                        .longPressDraggableHandle(onDragStopped = { dragDone() }),
+                                    mover = mover?.invoke(pc, computers),
+                                    modifier = Modifier.entrance(ord, entering),
                                 )
                             }
                         }
@@ -269,12 +239,12 @@ fun DashboardScreen(
                             list.forEach { srv ->
                                 val ord = o++
                                 item(key = "tile-${srv.id}") {
-                                    ReorderableItem(reorder, key = "tile-${srv.id}") { dragging ->
+                                    run {
                                         ServerTile(
                                             server = srv, reach = state.results[srv.id], metrics = state.metrics[srv.id], service = state.services[srv.id],
                                             onOpen = { open(srv) }, editing = editing,
-                                            modifier = Modifier.entrance(ord, entering).dragLook(dragging)
-                                                .longPressDraggableHandle(onDragStopped = { dragDone() }),
+                                            mover = mover?.invoke(srv, list),
+                                            modifier = Modifier.entrance(ord, entering),
                                         )
                                     }
                                 }
@@ -285,12 +255,12 @@ fun DashboardScreen(
                             tree.forEach { node ->
                                 val ord = o++
                                 item(key = "host-${node.host.id}", span = { GridItemSpan(maxLineSpan) }) {
-                                    ReorderableItem(reorder, key = "host-${node.host.id}") { dragging ->
+                                    run {
                                         HostCard(
                                             node = node, state = state, onOpen = open, editing = editing,
-                                            childMover = childMover?.let { m -> { child -> m(child, node.children) } },
-                                            modifier = Modifier.entrance(ord, entering).dragLook(dragging)
-                                                .longPressDraggableHandle(onDragStopped = { dragDone() }),
+                                            hostMover = mover?.invoke(node.host, tree.map { it.host }),
+                                            childMover = mover?.let { m -> { child -> m(child, node.children) } },
+                                            modifier = Modifier.entrance(ord, entering),
                                         )
                                     }
                                 }
@@ -338,13 +308,6 @@ private fun LazyGridScope.gridHeader(title: String, order: Int, entering: Boolea
             modifier = Modifier.entrance(order, entering).padding(start = 8.dp, top = 16.dp, bottom = 2.dp),
         )
     }
-}
-
-/** The dragged card lifts a little. */
-@Composable
-private fun Modifier.dragLook(dragging: Boolean): Modifier {
-    val scale by animateFloatAsState(if (dragging) 1.04f else 1f, label = "dragScale")
-    return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
 /** Edit mode: a primary outline marks every machine you can tap to edit. */
@@ -446,6 +409,7 @@ private fun PcCard(
     onSuspend: () -> Unit,
     onEdit: () -> Unit,
     editing: Boolean,
+    mover: Mover?,
     modifier: Modifier = Modifier,
 ) {
     val up = reach is Reach.Up
@@ -500,6 +464,7 @@ private fun PcCard(
                     ServiceLine(service.takeIf { up })
                     ActionsButton(server, up)
                 }
+                if (mover != null) ArrangeButtons(mover, server.name, horizontal = false)
             }
             Spacer(Modifier.height(16.dp))
             if (!server.canWake) {
@@ -581,6 +546,7 @@ private fun ServerTile(
     service: String?,
     onOpen: () -> Unit,
     editing: Boolean,
+    mover: Mover?,
     modifier: Modifier = Modifier,
 ) {
     val status = MaterialTheme.statusColors
@@ -598,7 +564,8 @@ private fun ServerTile(
                     MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Spacer(Modifier.weight(1f))
-                StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+                if (mover != null) ArrangeButtons(mover, server.name, horizontal = true)
+                else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
             }
             Spacer(Modifier.height(12.dp))
             Text(server.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -626,6 +593,7 @@ private fun HostCard(
     state: DashboardState,
     onOpen: (Server) -> Unit,
     editing: Boolean,
+    hostMover: Mover?,
     childMover: ((Server) -> Mover)?,
     modifier: Modifier = Modifier,
 ) {
@@ -666,7 +634,8 @@ private fun HostCard(
                 ServiceLine(state.services[host.id].takeIf { reach is Reach.Up })
                 ActionsButton(host, reach is Reach.Up)
             }
-            StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+            if (hostMover != null) ArrangeButtons(hostMover, host.name, horizontal = false)
+            else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
         }
         if (node.children.isNotEmpty()) {
             Column(Modifier.padding(start = 40.dp, end = 12.dp, bottom = 12.dp)) {
