@@ -61,6 +61,7 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.jsch)
     implementation(libs.bcprov)
+    implementation(libs.reorderable)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

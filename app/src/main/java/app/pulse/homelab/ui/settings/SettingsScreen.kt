@@ -38,7 +38,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import app.pulse.homelab.data.Backup
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,10 +61,14 @@ import app.pulse.homelab.R
 import app.pulse.homelab.data.AppSettings
 import app.pulse.homelab.data.DashboardLayout
 import app.pulse.homelab.data.Server
+import app.pulse.homelab.data.ThemeMode
 import app.pulse.homelab.data.WakeMethod
 import app.pulse.homelab.resetHostKey
 import app.pulse.homelab.setup.SetupScripts
+import app.pulse.homelab.ui.PulseTextField
+import app.pulse.homelab.ui.Segmented
 import app.pulse.homelab.ui.icon
+import app.pulse.homelab.ui.theme.pageBackdrop
 import app.pulse.homelab.widget.StatusWidget
 import kotlinx.coroutines.launch
 
@@ -146,9 +151,14 @@ fun SettingsScreen(
         )
     }
 
+    val bar = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
+        containerColor = MaterialTheme.pageBackdrop,
         topBar = {
-            TopAppBar(
+            LargeFlexibleTopAppBar(
+                scrollBehavior = bar,
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.pageBackdrop, scrolledContainerColor = MaterialTheme.pageBackdrop),
                 title = { Text(page.title) },
                 navigationIcon = {
                     if (page != SettingsPage.HOME) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") }
@@ -159,18 +169,26 @@ fun SettingsScreen(
     ) { padding ->
         if (cur == null) return@Scaffold
         fun update(f: AppSettings.() -> AppSettings) { s = cur.f() }
+        // Look changes apply at once, so you see the result while choosing.
+        fun updateNow(f: AppSettings.() -> AppSettings) { val n = cur.f(); s = n; c.appScope.launch { c.settings.save(n) } }
 
         Column(
-            Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (page == SettingsPage.HOME) 2.dp else 12.dp),
         ) {
+          androidx.compose.material3.Surface(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            color = if (page == SettingsPage.HOME) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+          ) {
+            Column(Modifier.padding(if (page == SettingsPage.HOME) 0.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (page == SettingsPage.HOME) 2.dp else 12.dp)) {
             when (page) {
                 SettingsPage.HOME -> {
-                    GroupRow(R.drawable.ic_dashboard, "Dashboard", "Title, layout and refresh: ${cur.layout.label}, every ${cur.refreshSeconds} s") { onOpenPage(SettingsPage.DASHBOARD) }
-                    GroupRow(R.drawable.ic_power_settings_new, "Wake and relay", "Method, relay and Quick Settings tile: ${cur.wakeMethod.label}") { onOpenPage(SettingsPage.WAKE) }
-                    GroupRow(R.drawable.ic_shield, "Security", "App lock: ${if (cur.appLock) "on" else "off"}") { onOpenPage(SettingsPage.SECURITY) }
-                    GroupRow(R.drawable.ic_share, "Backup and restore", "Export or import machines and settings") { onOpenPage(SettingsPage.BACKUP) }
-                    GroupRow(R.drawable.ic_help, "Setup and help", "Scripts for your machines, troubleshooting", onOpenHelp)
+                    GroupRow(R.drawable.ic_dashboard, "Dashboard", "Title, layout and refresh: ${cur.layout.label}, every ${cur.refreshSeconds} s", true, false) { onOpenPage(SettingsPage.DASHBOARD) }
+                    GroupRow(R.drawable.ic_palette, "Appearance", "Theme: ${cur.themeMode.label}${if (cur.oled && cur.themeMode != ThemeMode.LIGHT) " · OLED black" else ""}", false, false) { onOpenPage(SettingsPage.APPEARANCE) }
+                    GroupRow(R.drawable.ic_power_settings_new, "Wake and relay", "Method, relay and Quick Settings tile: ${cur.wakeMethod.label}", false, false) { onOpenPage(SettingsPage.WAKE) }
+                    GroupRow(R.drawable.ic_shield, "Security", "App lock: ${if (cur.appLock) "on" else "off"}", false, false) { onOpenPage(SettingsPage.SECURITY) }
+                    GroupRow(R.drawable.ic_share, "Backup and restore", "Export or import machines and settings", false, false) { onOpenPage(SettingsPage.BACKUP) }
+                    GroupRow(R.drawable.ic_help, "Setup and help", "Scripts for your machines, troubleshooting", false, true, onOpenHelp)
                 }
                 SettingsPage.DASHBOARD -> {
             Field("Title", cur.title, help = "Shown on the dashboard and the widget") {
@@ -185,6 +203,17 @@ fun SettingsScreen(
             )
             NumField("Refresh every (seconds)", cur.refreshSeconds, Modifier.fillMaxWidth()) {
                 update { copy(refreshSeconds = it.coerceIn(5, 3600)) }
+            }
+
+                }
+                SettingsPage.APPEARANCE -> {
+            Section("Theme")
+            Segmented(ThemeMode.entries, cur.themeMode, { it.label }) { updateNow { copy(themeMode = it) } }
+            Hint("Auto follows the system setting.")
+            if (cur.themeMode != ThemeMode.LIGHT) {
+                Section("Dark style")
+                Segmented(listOf(false, true), cur.oled, { if (it) "OLED black" else "Standard" }) { updateNow { copy(oled = it) } }
+                Hint(if (cur.oled) "Deep black backgrounds. Saves power on OLED screens." else "Dark grey surfaces tinted by your wallpaper colours.")
             }
 
                 }
@@ -266,19 +295,23 @@ fun SettingsScreen(
 
                 }
             }
+            }
+          }
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
 enum class SettingsPage(val title: String) {
-    HOME("Settings"), DASHBOARD("Dashboard"), WAKE("Wake and relay"), SECURITY("Security"), BACKUP("Backup and restore"),
+    HOME("Settings"), DASHBOARD("Dashboard"), APPEARANCE("Appearance"), WAKE("Wake and relay"), SECURITY("Security"), BACKUP("Backup and restore"),
 }
 
 @Composable
-private fun GroupRow(icon: Int, title: String, summary: String, onClick: () -> Unit) {
+private fun GroupRow(icon: Int, title: String, summary: String, first: Boolean, last: Boolean, onClick: () -> Unit) {
     androidx.compose.material3.Card(
-        onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = if (first) 28.dp else 6.dp, topEnd = if (first) 28.dp else 6.dp, bottomStart = if (last) 28.dp else 6.dp, bottomEnd = if (last) 28.dp else 6.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -288,24 +321,6 @@ private fun GroupRow(icon: Int, title: String, summary: String, onClick: () -> U
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(painterResource(R.drawable.ic_chevron_right), null)
-        }
-    }
-}
-
-@Composable
-private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, o ->
-            ToggleButton(
-                checked = selected == o,
-                onCheckedChange = { onSelect(o) },
-                shapes = when (i) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                modifier = Modifier.weight(1f),
-            ) { Text(label(o), maxLines = 1) }
         }
     }
 }
@@ -338,7 +353,7 @@ private fun Field(
     keyboard: KeyboardType = KeyboardType.Text,
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    PulseTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
@@ -354,7 +369,7 @@ private fun Field(
 @Composable
 private fun NumField(label: String, value: Int, modifier: Modifier, onChange: (Int) -> Unit) {
     var text by remember(value) { mutableStateOf(value.toString()) }
-    OutlinedTextField(
+    PulseTextField(
         value = text,
         onValueChange = { v ->
             text = v.filter(Char::isDigit).take(5)

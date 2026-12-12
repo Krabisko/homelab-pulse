@@ -38,6 +38,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +63,10 @@ import app.pulse.homelab.data.ServerType
 import app.pulse.homelab.net.WakeOnLan
 import app.pulse.homelab.net.WakeRoute
 import app.pulse.homelab.resetHostKey
+import app.pulse.homelab.ui.PulseTextField
+import app.pulse.homelab.ui.Segmented
 import app.pulse.homelab.ui.icon
+import app.pulse.homelab.ui.theme.pageBackdrop
 import kotlinx.coroutines.launch
 
 /** Values found by the network scan, to start a new machine from. */
@@ -135,9 +142,14 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
         connector = connector?.name.orEmpty(), connectorUrl = connectorUrl.trim(), termUser = termUser.trim(), actions = actions,
     )
 
+    val bar = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
+        containerColor = MaterialTheme.pageBackdrop,
         topBar = {
-            TopAppBar(
+            LargeFlexibleTopAppBar(
+                scrollBehavior = bar,
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.pageBackdrop, scrolledContainerColor = MaterialTheme.pageBackdrop),
                 title = { Text(if (serverId == null) "Add machine" else "Edit machine") },
                 navigationIcon = {
                     IconButton(onClick = onDone) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") }
@@ -162,9 +174,9 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PrimaryTabRow(selectedTabIndex = tab) {
-                listOf("General", "Monitoring", "Control").forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
-            }
+            Segmented(listOf(0, 1, 2), tab, { listOf("General", "Monitoring", "Control")[it] }) { tab = it }
+            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (tab == 0) {
             Section("Type")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,22 +196,22 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 }
             }
 
-            OutlinedTextField(
+            PulseTextField(
                 value = name, onValueChange = { name = it }, label = { Text("Name") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            PulseTextField(
                 value = host, onValueChange = { host = it.trim() }, label = { Text("IP address or hostname") },
                 placeholder = { Text("192.168.1.10") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             )
-            OutlinedTextField(
+            PulseTextField(
                 value = altHost, onValueChange = { altHost = it.trim() }, label = { Text("Address away from home (optional)") },
                 supportingText = { Text("Used when the address above does not answer, e.g. the WireGuard IP") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             )
-            OutlinedTextField(
+            PulseTextField(
                 value = port, onValueChange = { v -> port = v.filter(Char::isDigit).take(5) },
                 label = { Text("Fallback TCP port") },
                 supportingText = { Text("Checked when ping gets no answer") },
@@ -207,7 +219,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
-            OutlinedTextField(
+            PulseTextField(
                 value = webUrl, onValueChange = { webUrl = it.trim(); webUrlTouched = true },
                 label = { Text("Web UI (opens on tap)") },
                 supportingText = { Text("Leave empty for none") },
@@ -215,7 +227,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
 
-            OutlinedTextField(
+            PulseTextField(
                 value = specs, onValueChange = { specs = it }, label = { Text("Specs (optional)") },
                 placeholder = { Text("Ryzen 5 5600 · 32 GB · 1 TB NVMe") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -273,13 +285,13 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 }
             }
             connector?.let { k ->
-                OutlinedTextField(
+                PulseTextField(
                     value = connectorUrl, onValueChange = { connectorUrl = it.trim() }, label = { Text("Service address (optional)") },
                     placeholder = { Text(if (k == Connector.NUT) "host:${k.defaultPort}" else "${if (k.https) "https" else "http"}://${host.ifBlank { "host" }}:${k.defaultPort}") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
-                if (k.needsToken) OutlinedTextField(
+                if (k.needsToken) PulseTextField(
                     value = token, onValueChange = { token = it.trim() }, label = { Text(if (hasToken) "Token (saved, type to replace)" else "Token") },
                     supportingText = { Text(k.tokenHint + ". https remembers the first certificate it sees.") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -298,18 +310,18 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            PulseTextField(
                 value = mac, onValueChange = { mac = it.trim() }, label = { Text("MAC address") },
                 placeholder = { Text("AA:BB:CC:DD:EE:FF") }, isError = !macValid,
                 supportingText = { Text(if (macValid) "The setup script prints it" else "Use AA:BB:CC:DD:EE:FF") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                PulseTextField(
                     value = sshUser, onValueChange = { sshUser = it.trim() }, label = { Text("SSH user") },
                     singleLine = true, modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                PulseTextField(
                     value = sshPort, onValueChange = { v -> sshPort = v.filter(Char::isDigit).take(5) },
                     label = { Text("SSH port") }, isError = !sshPortNum.isPort(),
                     singleLine = true, modifier = Modifier.weight(0.6f),
@@ -356,7 +368,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
             }
 
             Section("Terminal (optional)")
-            OutlinedTextField(
+            PulseTextField(
                 value = termUser, onValueChange = { termUser = it.trim() }, label = { Text("Your login user") },
                 supportingText = { Text("Opens an SSH session in Termux or another SSH app, using your own key there (with the Play build of Termux the command is copied for you to paste). Pulse stores no password or key for it, and its own keys stay limited to one command.") },
                 isError = termUser.isNotBlank() && !app.pulse.homelab.Terminal.validUser(termUser),
@@ -367,6 +379,8 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 enabled = app.pulse.homelab.Terminal.validUser(termUser), modifier = Modifier.fillMaxWidth(),
             ) { Text("Open terminal") }
 
+            }
+            }
             }
             Spacer(Modifier.height(8.dp))
             Button(
@@ -418,5 +432,5 @@ private fun defaultUser(t: ServerType) = when {
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text(title, style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.primary)
 }

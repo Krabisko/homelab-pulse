@@ -16,8 +16,22 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.MediumFloatingActionButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.rememberUpdatedState
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,8 +44,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,7 +60,6 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -88,6 +99,7 @@ import app.pulse.homelab.data.DashboardLayout
 import app.pulse.homelab.data.Server
 import app.pulse.homelab.net.Metrics
 import app.pulse.homelab.net.Reach
+import app.pulse.homelab.ui.PulseTextField
 import app.pulse.homelab.ui.icon
 import app.pulse.homelab.ui.theme.statusColors
 import kotlinx.coroutines.delay
@@ -106,23 +118,23 @@ fun DashboardScreen(
     val rawState by vm.state.collectAsStateWithLifecycle()
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    // Drag and drop reorders this local list at once; the database is written when the drag ends.
+    var order by remember(rawState.servers) { mutableStateOf(rawState.servers.map { it.id }) }
+    val orderNow by rememberUpdatedState(order)
+    val byId = rawState.servers.associateBy { it.id }
+    val ordered = order.mapNotNull(byId::get)
     // Search narrows the machines drawn; everything below reads this filtered copy.
-    val state = rawState.takeIf { query.isBlank() } ?: rawState.copy(servers = rawState.servers.filter { it.matches(query) })
+    val state = rawState.copy(servers = ordered.filter { query.isBlank() || it.matches(query) })
     val snackbar = remember { SnackbarHostState() }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val bigBar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val smallBar = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = if (landscape) smallBar else bigBar
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmSuspend by remember { mutableStateOf<Server?>(null) }
-    // Arrange mode: arrow buttons replace the status pills and taps stop opening web UIs.
-    var arranging by rememberSaveable { mutableStateOf(false) }
-    val mover: ((Server, List<Server>) -> Mover)? = if (!arranging) null else { s, siblings ->
-        val i = siblings.indexOfFirst { it.id == s.id }
-        Mover(
-            earlier = if (i > 0) ({ vm.move(s, siblings, -1) }) else null,
-            later = if (i in 0 until siblings.lastIndex) ({ vm.move(s, siblings, +1) }) else null,
-        )
-    }
+    // Edit mode: machines are highlighted and a tap opens the editor instead of the web UI.
+    var editing by rememberSaveable { mutableStateOf(false) }
 
     // Items composed in the first moments play the entrance; later ones (scrolling, edits) just appear.
     var entering by rememberSaveable { mutableStateOf(true) }
@@ -135,134 +147,153 @@ fun DashboardScreen(
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
     val open: (Server) -> Unit = { server ->
-        if (server.webUrl.isNotBlank()) {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server.webUrl))) }
-        } else onEditServer(server.id)
+        if (editing) onEditServer(server.id)
+        else if (server.webUrl.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server.webUrl))) }
+        else onEditServer(server.id)
     }
+    // Tree children are not grid items, so they keep arrow buttons, shown in edit mode.
+    val childMover: ((Server, List<Server>) -> Mover)? = if (!editing) null else { s, siblings ->
+        val i = siblings.indexOfFirst { it.id == s.id }
+        Mover(
+            earlier = if (i > 0) ({ vm.move(s, siblings, -1) }) else null,
+            later = if (i in 0 until siblings.lastIndex) ({ vm.move(s, siblings, +1) }) else null,
+        )
+    }
+
+    val gridState = rememberLazyGridState()
+    // A machine only moves among its own group (computers, one tile category, or the host cards).
+    fun group(key: Any?): String? {
+        val k = key as? String ?: return null
+        val id = k.substringAfter('-', "").toLongOrNull() ?: return null
+        return when {
+            k.startsWith("pc-") -> "pc"
+            k.startsWith("host-") -> "host"
+            k.startsWith("tile-") -> byId[id]?.type?.category?.name
+            else -> null
+        }
+    }
+    val reorder = rememberReorderableLazyGridState(gridState) { from, to ->
+        val g = group(from.key)
+        if (g != null && g == group(to.key)) {
+            val a = (from.key as String).substringAfter('-').toLong(); val b = (to.key as String).substringAfter('-').toLong()
+            order = order.toMutableList().also { it.remove(a); it.add(it.indexOf(b).let { i -> if (i < 0) it.size else i }, a) }
+        }
+    }
+    val dragDone = { vm.saveOrder(orderNow) }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
+            val actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+                if (rawState.servers.size > 4) {
+                    TextButton(onClick = { searching = !searching; if (!searching) query = "" }) { Text(if (searching) "Close" else "Search") }
+                }
+                IconButton(onClick = onAddServer) { Icon(painterResource(R.drawable.ic_add), contentDescription = "Add machine") }
+                IconButton(onClick = onOpenHelp) { Icon(painterResource(R.drawable.ic_help), contentDescription = "Setup and help") }
+            }
+            if (landscape) TopAppBar(
+                title = { Text("${state.settings.title} · ${subtitle(state, now)}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = actions, scrollBehavior = smallBar,
+            ) else LargeFlexibleTopAppBar(
                 title = { Text(state.settings.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 subtitle = { Text(subtitle(state, now)) },
-                actions = {
-                    if (rawState.servers.size > 4) {
-                        TextButton(onClick = { searching = !searching; if (!searching) query = "" }) { Text(if (searching) "Close" else "Search") }
-                    }
-                    if (rawState.servers.size > 1 && query.isBlank()) {
-                        TextButton(onClick = { arranging = !arranging }) { Text(if (arranging) "Done" else "Arrange") }
-                    }
-                    IconButton(onClick = onOpenHelp) {
-                        Icon(painterResource(R.drawable.ic_help), contentDescription = "Setup and help")
-                    }
-                },
-                scrollBehavior = scrollBehavior,
+                actions = actions, scrollBehavior = bigBar,
             )
         },
         floatingActionButton = {
-            MediumExtendedFloatingActionButton(
-                onClick = onAddServer,
-                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                text = { Text("Machine") },
-                expanded = scrollBehavior.state.collapsedFraction < 0.5f,
-                modifier = Modifier.entrance(6, entering),
-            )
+            if (rawState.servers.isNotEmpty()) MediumFloatingActionButton(
+                onClick = { editing = !editing },
+                // Portrait: the floating pill sits at the bottom, so the button rides above it.
+                modifier = Modifier.padding(bottom = if (landscape) 0.dp else 72.dp).entrance(6, entering),
+            ) { Icon(painterResource(if (editing) R.drawable.ic_check_circle_fill else R.drawable.ic_edit), contentDescription = if (editing) "Done editing" else "Edit machines") }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
+        val summary: @Composable () -> Unit = {
+            Column(Modifier.entrance(0, entering), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SummaryHero(state, subtitle(state, now), onOpenAlerts)
+                if (state.metrics.isNotEmpty() || state.results.isNotEmpty()) StatGrid(state)
+                if (state.services.isNotEmpty()) ServicesCard(state)
+            }
+        }
+        val showSummary = query.isBlank() && rawState.servers.isNotEmpty()
         PullToRefreshBox(
             isRefreshing = state.refreshing,
             onRefresh = { vm.pullRefresh() },
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                var order = 0
-                if (needsLocalNetwork) {
-                    item(key = "perm") { PermissionCard(onGrantLocalNetwork) }
-                }
-                if (searching) item(key = "search") {
-                    androidx.compose.material3.OutlinedTextField(
-                        value = query, onValueChange = { query = it }, singleLine = true, label = { Text("Search name, address, type or specs") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (rawState.servers.isEmpty()) {
-                    item(key = "empty") { EmptyServers(onAddServer) }
-                    return@LazyColumn
-                }
-                if (state.servers.isEmpty()) {
-                    item(key = "nomatch") { Text("No machine matches \"$query\".") }
-                    return@LazyColumn
-                }
-
-                if (query.isBlank()) {
-                    val o = order; order += 3
-                    item(key = "hero") { SummaryHero(state, subtitle(state, now), onOpenAlerts, Modifier.animateItem().entrance(o, entering)) }
-                    if (state.metrics.isNotEmpty() || state.results.isNotEmpty()) item(key = "stats") { StatGrid(state, Modifier.animateItem().entrance(o + 1, entering)) }
-                    if (state.services.isNotEmpty()) item(key = "svc") { ServicesCard(state, Modifier.animateItem().entrance(o + 2, entering)) }
-                }
-                header("Computers", order++, entering)
-                if (state.computers.isEmpty()) {
-                    item(key = "pc-setup") { NoComputers(onOpenHelp, Modifier.animateItem().entrance(order, entering)) }
-                }
-                state.computers.forEach { pc ->
-                    val o = order++
-                    item(key = "pc-${pc.id}") {
-                        PcCard(
-                            server = pc,
-                            reach = state.results[pc.id],
-                            metrics = state.metrics[pc.id],
-                            service = state.services[pc.id],
-                            busy = state.busy[pc.id],
-                            onWake = { vm.wake(pc) },
-                            onSuspend = { confirmSuspend = pc },
-                            onEdit = { onEditServer(pc.id) },
-                            mover = mover?.invoke(pc, state.computers),
-                            modifier = Modifier.animateItem().entrance(o, entering),
+            Row(Modifier.fillMaxSize()) {
+                // Landscape: the summary gets its own pane on the left and the machines fill the rest.
+                if (landscape && showSummary) Column(
+                    Modifier.weight(0.38f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 16.dp),
+                ) { summary() }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(if (landscape) 200.dp else 160.dp),
+                    state = gridState,
+                    contentPadding = PaddingValues(start = if (landscape && showSummary) 8.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(if (landscape && showSummary) 0.62f else 1f).fillMaxHeight(),
+                ) {
+                    var o = 0
+                    if (needsLocalNetwork) fullSpan("perm") { PermissionCard(onGrantLocalNetwork) }
+                    if (searching) fullSpan("search") {
+                        PulseTextField(
+                            value = query, onValueChange = { query = it }, singleLine = true, label = { Text("Search name, address, type or specs") },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                }
-
-                when (state.settings.layout) {
-                    DashboardLayout.TILES -> byCategory(state.servers).forEach { (category, list) ->
-                        header(category.label, order++, entering)
-                        list.chunked(2).forEach { pair ->
-                            val o = order++
-                            item(key = "tiles-${pair.first().id}") {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.animateItem().entrance(o, entering),
-                                ) {
-                                    pair.forEach { s ->
-                                        ServerTile(
-                                            server = s, reach = state.results[s.id], metrics = state.metrics[s.id], service = state.services[s.id],
-                                            onOpen = { if (!arranging) open(s) }, onEdit = { onEditServer(s.id) },
-                                            mover = mover?.invoke(s, list),
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                                }
+                    if (rawState.servers.isEmpty()) { fullSpan("empty") { EmptyServers(onAddServer) }; return@LazyVerticalGrid }
+                    if (state.servers.isEmpty()) { fullSpan("nomatch") { Text("No machine matches \"$query\".") }; return@LazyVerticalGrid }
+                    if (showSummary && !landscape) fullSpan("summary") { summary() }
+                    gridHeader("Computers", o++, entering)
+                    if (state.computers.isEmpty()) fullSpan("pc-setup") { NoComputers(onOpenHelp, Modifier.entrance(o, entering)) }
+                    state.computers.forEach { pc ->
+                        val ord = o++
+                        item(key = "pc-${pc.id}", span = { GridItemSpan(maxLineSpan) }) {
+                            ReorderableItem(reorder, key = "pc-${pc.id}") { dragging ->
+                                PcCard(
+                                    server = pc, reach = state.results[pc.id], metrics = state.metrics[pc.id], service = state.services[pc.id],
+                                    busy = state.busy[pc.id], onWake = { vm.wake(pc) }, onSuspend = { confirmSuspend = pc },
+                                    onEdit = { onEditServer(pc.id) }, editing = editing,
+                                    modifier = Modifier.entrance(ord, entering).dragLook(dragging)
+                                        .longPressDraggableHandle(onDragStopped = { dragDone() }),
+                                )
                             }
                         }
                     }
-                    DashboardLayout.TREE -> {
-                        val tree = hostTree(state.servers)
-                        if (tree.isNotEmpty()) header("Hosts", order++, entering)
-                        tree.forEach { node ->
-                            val o = order++
-                            item(key = "host-${node.host.id}") {
-                                HostCard(
-                                    node = node, state = state, onOpen = { if (!arranging) open(it) }, onEdit = onEditServer,
-                                    hostMover = mover?.invoke(node.host, tree.map { it.host }),
-                                    childMover = mover?.let { m -> { child -> m(child, node.children) } },
-                                    modifier = Modifier.animateItem().entrance(o, entering),
-                                )
+                    when (state.settings.layout) {
+                        DashboardLayout.TILES -> byCategory(state.servers).forEach { (category, list) ->
+                            gridHeader(category.label, o++, entering)
+                            list.forEach { srv ->
+                                val ord = o++
+                                item(key = "tile-${srv.id}") {
+                                    ReorderableItem(reorder, key = "tile-${srv.id}") { dragging ->
+                                        ServerTile(
+                                            server = srv, reach = state.results[srv.id], metrics = state.metrics[srv.id], service = state.services[srv.id],
+                                            onOpen = { open(srv) }, editing = editing,
+                                            modifier = Modifier.entrance(ord, entering).dragLook(dragging)
+                                                .longPressDraggableHandle(onDragStopped = { dragDone() }),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        DashboardLayout.TREE -> {
+                            val tree = hostTree(state.servers)
+                            if (tree.isNotEmpty()) gridHeader("Hosts", o++, entering)
+                            tree.forEach { node ->
+                                val ord = o++
+                                item(key = "host-${node.host.id}", span = { GridItemSpan(maxLineSpan) }) {
+                                    ReorderableItem(reorder, key = "host-${node.host.id}") { dragging ->
+                                        HostCard(
+                                            node = node, state = state, onOpen = open, editing = editing,
+                                            childMover = childMover?.let { m -> { child -> m(child, node.children) } },
+                                            modifier = Modifier.entrance(ord, entering).dragLook(dragging)
+                                                .longPressDraggableHandle(onDragStopped = { dragDone() }),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -285,16 +316,32 @@ fun DashboardScreen(
     }
 }
 
-private fun LazyListScope.header(title: String, order: Int, entering: Boolean) {
-    item(key = "hdr-$title") {
+private fun LazyGridScope.fullSpan(key: String, content: @Composable () -> Unit) =
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+
+private fun LazyGridScope.gridHeader(title: String, order: Int, entering: Boolean) {
+    item(key = "hdr-$title", span = { GridItemSpan(maxLineSpan) }) {
         Text(
             title,
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.animateItem().entrance(order, entering)
-                .padding(start = 8.dp, top = 16.dp, bottom = 2.dp),
+            modifier = Modifier.entrance(order, entering).padding(start = 8.dp, top = 16.dp, bottom = 2.dp),
         )
     }
+}
+
+/** The dragged card lifts a little. */
+@Composable
+private fun Modifier.dragLook(dragging: Boolean): Modifier {
+    val scale by animateFloatAsState(if (dragging) 1.04f else 1f, label = "dragScale")
+    return graphicsLayer { scaleX = scale; scaleY = scale; shadowElevation = if (dragging) 24f else 0f }
+}
+
+/** Edit mode: a primary outline marks every machine you can tap to edit. */
+@Composable
+private fun Modifier.editable(editing: Boolean, shape: Shape): Modifier {
+    val c by animateColorAsState(if (editing) MaterialTheme.colorScheme.primary else Color.Transparent, label = "editBorder")
+    return border(2.dp, c, shape)
 }
 
 /** Staggered rise-and-fade on first show, driven by the theme's expressive spatial spring. */
@@ -388,7 +435,7 @@ private fun PcCard(
     onWake: () -> Unit,
     onSuspend: () -> Unit,
     onEdit: () -> Unit,
-    mover: Mover?,
+    editing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val up = reach is Reach.Up
@@ -413,10 +460,12 @@ private fun PcCard(
         MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "pcContent",
     )
+    val shape = RoundedCornerShape(32.dp)
     Card(
-        shape = RoundedCornerShape(32.dp),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
+        modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+            .editable(editing, shape).then(if (editing) Modifier.clip(shape).clickable(onClick = onEdit) else Modifier),
     ) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,13 +489,6 @@ private fun PcCard(
                     MetricsLine(metrics.takeIf { up })
                     ServiceLine(service.takeIf { up })
                     ActionsButton(server, up)
-                }
-                if (mover != null) {
-                    ArrangeButtons(mover, server.name, horizontal = false)
-                } else {
-                    IconButton(onClick = onEdit) {
-                        Icon(painterResource(R.drawable.ic_edit), contentDescription = "Edit ${server.name}")
-                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -519,9 +561,7 @@ private fun ArrangeButtons(mover: Mover, name: String, horizontal: Boolean) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.pressable(shape: Shape, onOpen: () -> Unit, onEdit: () -> Unit) =
-    clip(shape).combinedClickable(onClick = onOpen, onLongClick = onEdit, onLongClickLabel = "Edit")
+private fun Modifier.pressable(shape: Shape, onClick: () -> Unit) = clip(shape).clickable(onClick = onClick)
 
 @Composable
 private fun ServerTile(
@@ -530,8 +570,7 @@ private fun ServerTile(
     metrics: Metrics?,
     service: String?,
     onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    mover: Mover?,
+    editing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val status = MaterialTheme.statusColors
@@ -539,7 +578,7 @@ private fun ServerTile(
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = modifier.pressable(shape, onOpen, onEdit)
+        modifier = modifier.fillMaxWidth().editable(editing, shape).pressable(shape, onOpen)
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -549,8 +588,7 @@ private fun ServerTile(
                     MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Spacer(Modifier.weight(1f))
-                if (mover != null) ArrangeButtons(mover, server.name, horizontal = true)
-                else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+                StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
             }
             Spacer(Modifier.height(12.dp))
             Text(server.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -577,8 +615,7 @@ private fun HostCard(
     node: HostNode,
     state: DashboardState,
     onOpen: (Server) -> Unit,
-    onEdit: (Long) -> Unit,
-    hostMover: Mover?,
+    editing: Boolean,
     childMover: ((Server) -> Mover)?,
     modifier: Modifier = Modifier,
 ) {
@@ -589,11 +626,11 @@ private fun HostCard(
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
+        modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).editable(editing, shape),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.pressable(shape, { onOpen(host) }, { onEdit(host.id) }).padding(16.dp),
+            modifier = Modifier.pressable(shape) { onOpen(host) }.padding(16.dp),
         ) {
             MachineBadge(
                 host, reach is Reach.Up, 48,
@@ -619,8 +656,7 @@ private fun HostCard(
                 ServiceLine(state.services[host.id].takeIf { reach is Reach.Up })
                 ActionsButton(host, reach is Reach.Up)
             }
-            if (hostMover != null) ArrangeButtons(hostMover, host.name, horizontal = false)
-            else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+            StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
         }
         if (node.children.isNotEmpty()) {
             Column(Modifier.padding(start = 40.dp, end = 12.dp, bottom = 12.dp)) {
@@ -629,7 +665,7 @@ private fun HostCard(
                     val rowShape = RoundedCornerShape(16.dp)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().pressable(rowShape, { onOpen(child) }, { onEdit(child.id) })
+                        modifier = Modifier.fillMaxWidth().editable(editing, rowShape).pressable(rowShape) { onOpen(child) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Icon(painterResource(child.type.icon), contentDescription = null, Modifier.size(20.dp))

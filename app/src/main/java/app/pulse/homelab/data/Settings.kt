@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+enum class ThemeMode(val label: String) { AUTO("Auto"), LIGHT("Light"), DARK("Dark") }
+
 enum class DashboardLayout(val label: String) { TILES("Tiles"), TREE("Host tree") }
 
 enum class WakeMethod(val label: String) {
@@ -41,6 +43,9 @@ data class AppSettings(
     val layout: DashboardLayout = DashboardLayout.TILES,
     /** Ask for fingerprint or screen lock when the app opens. */
     val appLock: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.AUTO,
+    /** Deep black backgrounds in dark mode, for OLED screens. */
+    val oled: Boolean = false,
 ) {
     val relayConfigured get() = relayHost.isNotBlank() && relaySshUser.isNotBlank()
 }
@@ -61,6 +66,8 @@ private object K {
     val wakeMethod = stringPreferencesKey("wake_method")
     val lastStatus = stringPreferencesKey("last_status")
     val appLock = booleanPreferencesKey("app_lock")
+    val themeMode = stringPreferencesKey("theme_mode")
+    val oled = booleanPreferencesKey("oled")
 }
 
 /** Last check result per server, kept so the widget can draw without running checks itself. */
@@ -109,6 +116,8 @@ class SettingsRepository(private val context: Context) {
             p[K.relayNic] = s.relayNic
             p[K.wakeMethod] = s.wakeMethod.name
             p[K.appLock] = s.appLock
+            p[K.themeMode] = s.themeMode.name
+            p[K.oled] = s.oled
         }
     }
 
@@ -128,6 +137,8 @@ class SettingsRepository(private val context: Context) {
             wakeMethod = this[K.wakeMethod]?.let { n -> WakeMethod.entries.firstOrNull { it.name == n } }
                 ?: d.wakeMethod,
             appLock = this[K.appLock] ?: d.appLock,
+            themeMode = this[K.themeMode]?.let { n -> ThemeMode.entries.firstOrNull { it.name == n } } ?: d.themeMode,
+            oled = this[K.oled] ?: d.oled,
         )
     }
 }

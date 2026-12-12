@@ -1,6 +1,16 @@
 package app.pulse.homelab.ui.theme
 
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import app.pulse.homelab.container
+import app.pulse.homelab.data.ThemeMode
+import kotlinx.coroutines.runBlocking
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -50,15 +60,45 @@ val MaterialTheme.statusColors: StatusColors
     @Composable @ReadOnlyComposable
     get() = statusColors(colorScheme, dark = colorScheme.surface.luminance() < 0.5f)
 
+/** Near-black surfaces for OLED panels; containers stay a few steps up so cards still read against the black. */
+private fun ColorScheme.oled() = copy(
+    background = Color.Black, surface = Color.Black, surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A), surfaceContainer = Color(0xFF111111),
+    surfaceContainerHigh = Color(0xFF181818), surfaceContainerHighest = Color(0xFF202020), surfaceBright = Color(0xFF262626),
+)
+
+/** Theme from the saved settings (read once at start so the first frame is right, then followed live). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PulseTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun PulseTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val repo = context.container.settings
+    val s by repo.settings.collectAsState(remember { runBlocking { repo.current() } })
+    val dark = when (s.themeMode) {
+        ThemeMode.AUTO -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     // minSdk 37, so Material You dynamic color is always available.
-    val scheme = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val scheme = if (dark) dynamicDarkColorScheme(context).let { if (s.oled) it.oled() else it } else dynamicLightColorScheme(context)
+    // The system bar icons follow the chosen theme, not only the system's.
+    (context as? ComponentActivity)?.let { a ->
+        DisposableEffect(dark) {
+            a.enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+                navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+            )
+            onDispose {}
+        }
+    }
     MaterialExpressiveTheme(
         colorScheme = scheme,
         motionScheme = MotionScheme.expressive(),
         content = content,
     )
 }
+
+/** Backdrop behind grouped cards on settings-style pages: tonal grey, or true black in OLED mode. */
+val MaterialTheme.pageBackdrop: Color
+    @Composable @ReadOnlyComposable
+    get() = if (colorScheme.background == Color.Black) Color.Black else colorScheme.surfaceContainer
