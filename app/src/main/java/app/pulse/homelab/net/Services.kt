@@ -30,10 +30,12 @@ object Services {
     /** Short text for the dashboard, or a short error such as "wrong token". Never throws. */
     suspend fun summary(s: Server, token: String?): String? {
         val c = Connector.fromName(s.connector) ?: return null
-        val base = s.connectorUrl.trim().trimEnd('/').ifBlank { "${if (c.https) "https" else "http"}://${s.host}:${c.defaultPort}" }
+        val base = baseUrl(s, c)
+        if (c.needsToken && token.isNullOrBlank()) return "${c.label}: no token yet"
         return withContext(Dispatchers.IO) {
             runCatching { fetch(c, base, token.orEmpty(), s.host) }.getOrElse { e ->
                 when {
+                    e is HttpError && e.code == 404 && c == Connector.TRUENAS -> "TrueNAS: REST API not found (removed in newer versions)"
                     e is HttpError && (e.code == 401 || e.code == 403) -> "${c.label}: wrong token"
                     e is HttpError -> "${c.label}: HTTP ${e.code}"
                     else -> "${c.label}: no answer"
