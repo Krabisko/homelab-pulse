@@ -1,0 +1,86 @@
+package app.pulse.homelab
+
+import app.pulse.homelab.data.Connector
+import app.pulse.homelab.data.Server
+import app.pulse.homelab.data.ServerType
+import app.pulse.homelab.net.Services
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.net.ServerSocket
+import kotlin.concurrent.thread
+
+class ServicesTest {
+    private fun srv(c: Connector?, url: String) = Server(name = "x", host = "127.0.0.1", type = ServerType.OTHER, checkPort = 80, connector = c?.name.orEmpty(), connectorUrl = url)
+
+    @Test fun noConnectorGivesNothing() = runBlocking { assertNull(Services.summary(srv(null, ""), null)) }
+
+    @Test fun nutReadsStatusChargeAndRuntime() = runBlocking {
+        val ss = ServerSocket(0)
+        thread {
+            ss.accept().use { s ->
+                val rd = s.getInputStream().bufferedReader(); val out = s.getOutputStream()
+                fun say(t: String) { out.write("$t\n".toByteArray()); out.flush() }
+                while (true) {
+                    when (val l = rd.readLine() ?: break) {
+                        "LIST UPS" -> { say("BEGIN LIST UPS"); say("UPS apc \"Back-UPS\""); say("END LIST UPS") }
+                        "GET VAR apc ups.status" -> say("VAR apc ups.status \"OL CHRG\"")
+                        "GET VAR apc battery.charge" -> say("VAR apc battery.charge \"100\"")
+                        "GET VAR apc battery.runtime" -> say("VAR apc battery.runtime \"2700\"")
+                        else -> say("ERR UNKNOWN $l")
+                    }
+                }
+            }
+        }
+        assertEquals("UPS: on mains · 100% · 45 min left", Services.summary(srv(Connector.NUT, "127.0.0.1:${ss.localPort}"), null))
+    }
+
+    @Test fun unreachableServiceReportsNoAnswerInsteadOfThrowing() = runBlocking {
+        val port = ServerSocket(0).use { it.localPort } // closed again: nothing listens
+        assertTrue(Services.summary(srv(Connector.JELLYFIN, "http://127.0.0.1:$port"), "t")!!.endsWith("no answer"))
+    }
+
+    private fun http(handler: (method: String, path: String, headers: com.sun.net.httpserver.Headers) -> Pair<Int, String>): Pair<com.sun.net.httpserver.HttpServer, String> {
+        val h = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        h.createContext("/") { ex ->
+            val (code, body) = handler(ex.requestMethod, ex.requestURI.toString(), ex.requestHeaders)
+            val b = body.toByteArray(); ex.sendResponseHeaders(code, if (b.isEmpty()) -1 else b.size.toLong()); if (b.isNotEmpty()) ex.responseBody.use { it.write(b) }; ex.close()
+        }
+        h.start(); return h to "http://127.0.0.1:${h.address.port}"
+    }
+
+    @Test fun jellyfinCountsStreamsAndWrongTokenIsReported() = runBlocking {
+        val (h, url) = http { _, _, hd ->
+            if (hd.getFirst("X-Emby-Token") != "good") 401 to "" else 200 to """[{"NowPlayingItem":{}},{"Id":"2"}]"""
+        }
+        assertEquals("Jellyfin: 1 streaming", Services.summary(srv(Connector.JELLYFIN, url), "good"))
+        assertEquals("Jellyfin: wrong token", Services.summary(srv(Connector.JELLYFIN, url), "bad"))
+        h.stop(0)
+    }
+
+    @Test fun piholeV6LogsInReadsAndLogsOut() = runBlocking {
+        val calls = mutableListOf<String>()
+        val (h, url) = http { m, path, hd ->
+            calls += "$m $path"
+            when {
+                m == "POST" && path == "/api/auth" -> 200 to """{"session":{"sid":"abc"}}"""
+                path == "/api/stats/summary" && hd.getFirst("sid") == "abc" -> 200 to """{"queries":{"total":1234,"percent_blocked":8.4}}"""
+                m == "DELETE" -> 204 to ""
+                else -> 404 to ""
+            }
+        }
+        assertEquals("Pi-hole: 1234 queries · 8% blocked", Services.summary(srv(Connector.PIHOLE, url), "pw"))
+        assertTrue(calls.toString(), "DELETE /api/auth" in calls)
+        h.stop(0)
+    }
+
+    @Test fun piholeV5FallsBackToTokenQuery() = runBlocking {
+        val (h, url) = http { _, path, _ ->
+            if (path.startsWith("/admin/api.php?summaryRaw&auth=tok")) 200 to """{"dns_queries_today":50,"ads_percentage_today":20.0}""" else 404 to ""
+        }
+        assertEquals("Pi-hole: 50 queries · 20% blocked", Services.summary(srv(Connector.PIHOLE, url), "tok"))
+        h.stop(0)
+    }
+}

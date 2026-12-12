@@ -43,6 +43,19 @@ enum class ServerType(val label: String, val defaultPort: Int, val defaultScheme
     }
 }
 
+/** Services Pulse can read one status line from. Names are stored in the database. */
+enum class Connector(val label: String, val defaultPort: Int, val needsToken: Boolean, val tokenHint: String) {
+    PIHOLE("Pi-hole", 80, true, "Password or app password (v6) or API token (v5)"),
+    JELLYFIN("Jellyfin", 8096, true, "API key (Dashboard → API Keys)"),
+    PLEX("Plex", 32400, true, "X-Plex-Token"),
+    HOME_ASSISTANT("Home Assistant", 8123, true, "Long-lived access token"),
+    SONARR("Sonarr", 8989, true, "API key (Settings → General)"),
+    RADARR("Radarr", 7878, true, "API key (Settings → General)"),
+    NUT("UPS (NUT)", 3493, false, "");
+
+    companion object { fun fromName(n: String) = entries.firstOrNull { it.name == n } }
+}
+
 @Serializable
 @Entity(tableName = "servers")
 data class Server(
@@ -66,6 +79,10 @@ data class Server(
     @ColumnInfo(defaultValue = "0") val alert: Boolean = false,
     /** Free text shown on the card, e.g. "Ryzen 5 5600 · 32 GB · 1 TB NVMe". */
     @ColumnInfo(defaultValue = "") val specs: String = "",
+    /** A [Connector] name, or blank for none. The token is kept in [SecretStore], never here or in backups. */
+    @ColumnInfo(defaultValue = "") val connector: String = "",
+    /** Service base URL such as http://192.168.1.4:8096; blank means http://host:default port. */
+    @ColumnInfo(defaultValue = "") val connectorUrl: String = "",
 ) {
     val canWake get() = mac.isNotBlank()
     val canSuspend get() = canWake && sshUser.isNotBlank()
@@ -92,7 +109,7 @@ interface ServerDao {
     suspend fun delete(server: Server)
 }
 
-@Database(entities = [Server::class, Check::class], version = 4, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
+@Database(entities = [Server::class, Check::class], version = 5, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)])
 abstract class AppDb : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun checks(): CheckDao

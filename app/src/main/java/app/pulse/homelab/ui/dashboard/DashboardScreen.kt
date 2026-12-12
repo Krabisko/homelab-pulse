@@ -223,6 +223,7 @@ fun DashboardScreen(
                             server = pc,
                             reach = state.results[pc.id],
                             metrics = state.metrics[pc.id],
+                            service = state.services[pc.id],
                             busy = state.busy[pc.id],
                             onWake = { vm.wake(pc) },
                             onSuspend = { confirmSuspend = pc },
@@ -245,7 +246,7 @@ fun DashboardScreen(
                                 ) {
                                     pair.forEach { s ->
                                         ServerTile(
-                                            server = s, reach = state.results[s.id], metrics = state.metrics[s.id],
+                                            server = s, reach = state.results[s.id], metrics = state.metrics[s.id], service = state.services[s.id],
                                             onOpen = { if (!arranging) open(s) }, onEdit = { onEditServer(s.id) },
                                             mover = mover?.invoke(s, list),
                                             modifier = Modifier.weight(1f),
@@ -328,6 +329,11 @@ private fun subtitle(state: DashboardState, now: Long): String {
 }
 
 @Composable
+private fun ServiceLine(text: String?) {
+    if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
 private fun MetricsLine(metrics: Metrics?, short: Boolean = false) {
     AnimatedVisibility(metrics != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         // AnimatedVisibility keeps the last value on screen while it collapses.
@@ -371,6 +377,7 @@ private fun PcCard(
     server: Server,
     reach: Reach?,
     metrics: Metrics?,
+    service: String?,
     busy: PcBusy?,
     onWake: () -> Unit,
     onSuspend: () -> Unit,
@@ -425,6 +432,7 @@ private fun PcCard(
                         server.specs, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     MetricsLine(metrics.takeIf { up })
+                    ServiceLine(service.takeIf { up })
                 }
                 if (mover != null) {
                     ArrangeButtons(mover, server.name, horizontal = false)
@@ -513,6 +521,7 @@ private fun ServerTile(
     server: Server,
     reach: Reach?,
     metrics: Metrics?,
+    service: String?,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     mover: Mover?,
@@ -550,6 +559,7 @@ private fun ServerTile(
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             MetricsLine(metrics.takeIf { reach is Reach.Up }, short = true)
+            ServiceLine(service.takeIf { reach is Reach.Up })
         }
     }
 }
@@ -598,6 +608,7 @@ private fun HostCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 MetricsLine(state.metrics[host.id].takeIf { reach is Reach.Up })
+                ServiceLine(state.services[host.id].takeIf { reach is Reach.Up })
             }
             if (hostMover != null) ArrangeButtons(hostMover, host.name, horizontal = false)
             else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
@@ -617,6 +628,7 @@ private fun HostCard(
                         Column(Modifier.weight(1f)) {
                             Text(child.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             MetricsLine(state.metrics[child.id].takeIf { r is Reach.Up }, short = true)
+                            ServiceLine(state.services[child.id].takeIf { r is Reach.Up })
                         }
                         if (childMover != null) ArrangeButtons(childMover(child), child.name, horizontal = false)
                         else StatusPill(r, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)

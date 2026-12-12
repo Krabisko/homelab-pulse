@@ -26,6 +26,7 @@ data class DashboardState(
     val servers: List<Server> = emptyList(),
     val results: Map<Long, Reach> = emptyMap(),
     val metrics: Map<Long, Metrics> = emptyMap(),
+    val services: Map<Long, String> = emptyMap(),
     val settings: AppSettings = AppSettings(),
     val checkedAtMillis: Long = 0,
     val refreshing: Boolean = false,
@@ -38,6 +39,7 @@ data class DashboardState(
 private data class Live(
     val results: Map<Long, Reach> = emptyMap(),
     val metrics: Map<Long, Metrics> = emptyMap(),
+    val services: Map<Long, String> = emptyMap(),
     val checkedAtMillis: Long = 0,
     val refreshing: Boolean = false,
     val busy: Map<Long, PcBusy> = emptyMap(),
@@ -51,7 +53,7 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
 
     val state: StateFlow<DashboardState> =
         combine(c.db.servers().observeAll(), c.settings.settings, live) { servers, settings, l ->
-            DashboardState(servers, l.results, l.metrics, settings, l.checkedAtMillis, l.refreshing, l.busy)
+            DashboardState(servers, l.results, l.metrics, l.services, settings, l.checkedAtMillis, l.refreshing, l.busy)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardState())
 
     /** One round of checks; overlapping calls are skipped rather than queued. */
@@ -60,7 +62,7 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
         try {
             if (showIndicator) live.update { it.copy(refreshing = true) }
             val r = c.status.checkAll()
-            live.update { it.copy(results = r.servers, metrics = r.metrics, checkedAtMillis = r.checkedAtMillis, refreshing = false) }
+            live.update { it.copy(results = r.servers, metrics = r.metrics, services = r.services, checkedAtMillis = r.checkedAtMillis, refreshing = false) }
         } finally {
             live.update { it.copy(refreshing = false) }
             checkLock.unlock()

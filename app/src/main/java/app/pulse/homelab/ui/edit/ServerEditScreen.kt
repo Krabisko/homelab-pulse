@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import app.pulse.homelab.AppContainer
 import app.pulse.homelab.R
 import app.pulse.homelab.data.Category
+import app.pulse.homelab.data.Connector
 import app.pulse.homelab.data.Server
 import app.pulse.homelab.data.ServerType
 import app.pulse.homelab.net.WakeOnLan
@@ -82,6 +83,10 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
     var parentId by remember { mutableStateOf<Long?>(null) }
     var alert by remember { mutableStateOf(false) }
     var specs by remember { mutableStateOf("") }
+    var connector by remember { mutableStateOf<Connector?>(null) }
+    var connectorUrl by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") } // blank on edit = keep the saved token
+    var hasToken by remember { mutableStateOf(false) }
     // Keep suggesting a web URL until the user types their own.
     var webUrlTouched by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -95,6 +100,8 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 port = s.checkPort.toString(); webUrl = s.webUrl; webUrlTouched = true
                 mac = s.mac; sshUser = s.sshUser; sshPort = s.sshPort.toString(); parentId = s.parentId
                 alert = s.alert; specs = s.specs
+                connector = Connector.fromName(s.connector); connectorUrl = s.connectorUrl
+                hasToken = c.secrets.get("svc_${s.id}") != null
             }
             loaded = true
         }
@@ -117,6 +124,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
         sshUser = sshUser.trim(), sshPort = sshPortNum ?: 22,
         parentId = parentId.takeIf { type.category != Category.COMPUTER },
         alert = alert, specs = specs.trim(),
+        connector = connector?.name.orEmpty(), connectorUrl = connectorUrl.trim(),
     )
 
     Scaffold(
@@ -206,6 +214,32 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 androidx.compose.material3.Switch(checked = alert, onCheckedChange = { alert = it })
             }
 
+            Section("Service status (optional)")
+            Text(
+                "Shows one line from a service on this machine, such as queries blocked or streams playing. Use a read-only token. The token stays on this phone and is not in backups.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilterChip(selected = connector == null, onClick = { connector = null }, label = { Text("None") })
+                Connector.entries.forEach { k ->
+                    androidx.compose.material3.FilterChip(selected = connector == k, onClick = { connector = k }, label = { Text(k.label) })
+                }
+            }
+            connector?.let { k ->
+                OutlinedTextField(
+                    value = connectorUrl, onValueChange = { connectorUrl = it.trim() }, label = { Text("Service address (optional)") },
+                    placeholder = { Text(if (k == Connector.NUT) "host:${k.defaultPort}" else "http://${host.ifBlank { "host" }}:${k.defaultPort}") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                if (k.needsToken) OutlinedTextField(
+                    value = token, onValueChange = { token = it.trim() }, label = { Text(if (hasToken) "Token (saved, type to replace)" else "Token") },
+                    supportingText = { Text(k.tokenHint + ". Use http:// on your LAN, or a valid https certificate.") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                )
+            }
+
             val hosts = others.filter { it.type.category != Category.COMPUTER }
             AnimatedVisibility(type.category != Category.COMPUTER && hosts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -283,7 +317,14 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
 
             Spacer(Modifier.height(8.dp))
             Button(
-                onClick = { scope.launch { dao.upsert(draft()); onDone() } },
+                onClick = {
+                    scope.launch {
+                        val id = dao.upsert(draft()).takeIf { it > 0 } ?: existing!!.id
+                        if (connector?.needsToken == true && token.isNotBlank()) c.secrets.put("svc_$id", token.toByteArray())
+                        if (connector == null) c.secrets.delete("svc_$id")
+                        onDone()
+                    }
+                },
                 enabled = valid,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -298,7 +339,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    scope.launch { existing?.let { dao.delete(it); c.db.checks().deleteFor(it.id) }; onDone() }
+                    scope.launch { existing?.let { dao.delete(it); c.db.checks().deleteFor(it.id); c.secrets.delete("svc_${it.id}") }; onDone() }
                 }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
