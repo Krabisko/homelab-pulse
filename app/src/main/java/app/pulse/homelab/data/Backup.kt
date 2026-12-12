@@ -13,8 +13,8 @@ object Backup {
     suspend fun export(db: ServerDao, settings: SettingsRepository): String =
         json.encodeToString(BackupFile(settings = settings.current(), servers = db.getAll()))
 
-    /** True when [new] still points at the same host and service as [old], so its token and history still belong to it. */
-    fun sameTarget(old: Server?, new: Server) = old != null && old.host == new.host && old.connector == new.connector && old.connectorUrl == new.connectorUrl
+    /** True when [new] still points at the same hosts (home and away address) and service as [old], so its token and history still belong to it. */
+    fun sameTarget(old: Server?, new: Server) = old != null && old.host == new.host && old.altHost == new.altHost && old.connector == new.connector && old.connectorUrl == new.connectorUrl
 
     fun parse(text: String): BackupFile = json.decodeFromString<BackupFile>(text).also { require(it.version == 1) { "Unsupported backup version ${it.version}" } }
 
@@ -28,7 +28,8 @@ object Backup {
             if (!sameTarget(old, s)) { secrets.delete("svc_${s.id}"); checks.deleteFor(s.id) }
         }
         db.upsertAll(f.servers)
-        settings.save(f.settings)
+        // A restore must not switch the app lock on or off.
+        settings.save(f.settings.copy(appLock = settings.current().appLock))
         return f.servers.size
     }
 }

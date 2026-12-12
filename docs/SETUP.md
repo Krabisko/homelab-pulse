@@ -68,3 +68,15 @@ The first time Pulse connects to a machine it remembers that machine's SSH host 
 ## Revoking
 
 Delete the line from `authorized_keys`, or use **Setup and help → Replace the phone's keys** and run the scripts again.
+
+## Services, tokens and the away address (1.1)
+
+On a machine's edit screen, **Monitoring → Service status** shows one line from a service on it. Use a read-only token where the service allows it. Tokens stay on the phone, encrypted, and are not in backups.
+
+- **Proxmox:** an API token as `user@pam!name=secret`. Role `PVEAuditor` reads guests; add `PVEVMUser` to use the Start, Shutdown, Reboot and Stop buttons on the Guests screen.
+- **OPNsense:** an API key and secret as `key:secret` (System → Access → Users). Also names devices in **Scan network**.
+- **TrueNAS:** an API key. Needs a TrueNAS version that still has the REST API (`/api/v2.0`).
+- **https certificates:** a normal certificate is checked the normal way. A self-signed one is accepted the first time and remembered; if you replace it on purpose, tap **Forget remembered certificate** on that machine.
+- **Address away from home:** a second address (for example the WireGuard IP) used for checks, stats, Guests, Actions and Suspend when the home address does not answer.
+- **Docker:** the actions setup script adds `docker-ps`, `docker-prune`, and `docker-logs-<name>` and `docker-restart-<name>` for each container found. Run the script again to pick up new containers.
+- **Alerts:** a failed machine is re-checked 30 seconds apart inside the same background run. The **Alerts** tab can silence alerts for 1, 4 or 24 hours; a machine still down afterwards alerts on the next check.

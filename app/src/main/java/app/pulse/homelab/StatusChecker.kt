@@ -58,8 +58,8 @@ class StatusChecker(
     }
 
     /** Home address first with a short probe; when it does not answer (away from home), use [Server.altHost]. */
-    private suspend fun route(srv: Server): Server =
-        if (srv.altHost.isBlank() || Reachability.check(srv.host, srv.checkPort, 500) is Reach.Up) srv else srv.copy(host = srv.altHost)
+    suspend fun route(srv: Server): Server =
+        if (srv.altHost.isBlank() || Reachability.tcpUp(srv.host, srv.checkPort, 500)) srv else srv.copy(host = srv.altHost)
 
     private val serviceCache = java.util.concurrent.ConcurrentHashMap<Long, Pair<Long, String>>()
 

@@ -22,7 +22,7 @@ import java.net.URL
 
 /**
  * One-line status from a service on a machine, read with a read-only API token. Tokens travel only
- * over the URL you typed; https remembers the first certificate it sees (see [TlsPins]) so self-signed appliances work.
+ * over the URL you typed; https uses the normal certificate check, and falls back to remembering the first certificate (see [TlsPins]) for self-signed appliances.
  */
 object Services {
     private val json = Json { ignoreUnknownKeys = true }
@@ -69,20 +69,27 @@ object Services {
         }
         Connector.NUT -> nutTarget(base, host, c.defaultPort).let { (h, p) -> nut(h, p) }
         Connector.PROXMOX -> proxmoxGuests(base, token).let { g -> "Proxmox: ${g.count { it.running }}/${g.size} guests running" }
-        Connector.OPNSENSE -> {
-            val gw = json.parseToJsonElement(get("$base/api/routes/gateway/status", basic(token))).jsonObject["items"]?.jsonArray.orEmpty()
-            val up = gw.count { g -> g.jsonObject["status_translated"]?.jsonPrimitive?.contentOrNull.equals("online", true) || g.jsonObject["status"]?.jsonPrimitive?.contentOrNull == "none" }
-            "OPNsense: $up/${gw.size} gateways online"
-        }
+        Connector.OPNSENSE -> opnsenseLine(get("$base/api/routes/gateway/status", basic(token)))
         Connector.TRUENAS -> {
             val h = mapOf("Authorization" to "Bearer $token")
-            val pools = json.parseToJsonElement(get("$base/api/v2.0/pool", h)).jsonArray.joinToString(", ") {
-                val o = it.jsonObject; "${o["name"]?.jsonPrimitive?.contentOrNull} ${o["status"]?.jsonPrimitive?.contentOrNull?.lowercase()}"
-            }
-            val alerts = json.parseToJsonElement(get("$base/api/v2.0/alert/list", h)).jsonArray
-                .count { it.jsonObject["dismissed"]?.jsonPrimitive?.contentOrNull != "true" }
-            "TrueNAS: ${pools.ifBlank { "no pools" }}" + if (alerts > 0) " · $alerts alert${if (alerts > 1) "s" else ""}" else ""
+            truenasLine(get("$base/api/v2.0/pool", h), get("$base/api/v2.0/alert/list", h))
         }
+    }
+
+    /** "OPNsense: 1/2 gateways online" from the gateway status reply. */
+    fun opnsenseLine(text: String): String {
+        val gw = json.parseToJsonElement(text).jsonObject["items"]?.jsonArray.orEmpty()
+        val up = gw.count { g -> g.jsonObject["status_translated"]?.jsonPrimitive?.contentOrNull.equals("online", true) || g.jsonObject["status"]?.jsonPrimitive?.contentOrNull == "none" }
+        return "OPNsense: $up/${gw.size} gateways online"
+    }
+
+    /** "TrueNAS: tank online · 2 alerts" from the pool list and the alert list. */
+    fun truenasLine(poolsText: String, alertsText: String): String {
+        val pools = json.parseToJsonElement(poolsText).jsonArray.joinToString(", ") {
+            val o = it.jsonObject; "${o["name"]?.jsonPrimitive?.contentOrNull} ${o["status"]?.jsonPrimitive?.contentOrNull?.lowercase()}"
+        }
+        val alerts = json.parseToJsonElement(alertsText).jsonArray.count { it.jsonObject["dismissed"]?.jsonPrimitive?.contentOrNull != "true" }
+        return "TrueNAS: ${pools.ifBlank { "no pools" }}" + if (alerts > 0) " · $alerts alert${if (alerts > 1) "s" else ""}" else ""
     }
 
     fun baseUrl(s: Server, c: Connector) = s.connectorUrl.trim().trimEnd('/').ifBlank { "${if (c.https) "https" else "http"}://${s.host}:${c.defaultPort}" }
@@ -93,11 +100,13 @@ object Services {
 
     /** Every VM and container on the cluster (templates left out). Needs an API token with audit rights. */
     fun proxmoxGuests(base: String, token: String): List<Guest> =
-        json.parseToJsonElement(get("$base/api2/json/cluster/resources?type=vm", mapOf("Authorization" to "PVEAPIToken=$token")))
-            .jsonObject["data"]!!.jsonArray.map { it.jsonObject }.filter { it["template"]?.jsonPrimitive?.intOrNull != 1 }.map {
-                Guest(it["vmid"]!!.jsonPrimitive.int, it["name"]?.jsonPrimitive?.contentOrNull ?: "?", it["node"]!!.jsonPrimitive.content,
-                    it["type"]!!.jsonPrimitive.content, it["status"]?.jsonPrimitive?.contentOrNull == "running")
-            }.filter { it.kind == "qemu" || it.kind == "lxc" }.sortedBy { it.vmid }
+        parseGuests(get("$base/api2/json/cluster/resources?type=vm", mapOf("Authorization" to "PVEAPIToken=$token")))
+
+    fun parseGuests(text: String): List<Guest> =
+        json.parseToJsonElement(text).jsonObject["data"]!!.jsonArray.map { it.jsonObject }.filter { it["template"]?.jsonPrimitive?.intOrNull != 1 }.map {
+            Guest(it["vmid"]!!.jsonPrimitive.int, it["name"]?.jsonPrimitive?.contentOrNull ?: "?", it["node"]!!.jsonPrimitive.content,
+                it["type"]!!.jsonPrimitive.content, it["status"]?.jsonPrimitive?.contentOrNull == "running")
+        }.filter { it.kind == "qemu" || it.kind == "lxc" }.sortedBy { it.vmid }
 
     /** [op] is one of start, shutdown, reboot, stop. Returns the task id Proxmox answers with. */
     fun proxmoxPower(base: String, token: String, g: Guest, op: String): String {
@@ -108,14 +117,19 @@ object Services {
     /** IP to name from the router's ARP table, so the LAN scan can name hosts that have no reverse DNS. Empty on any failure. */
     fun arpNames(s: Server, token: String): Map<String, String> = runCatching {
         val base = s.connectorUrl.trim().trimEnd('/').ifBlank { "https://${s.host}" }
-        val root = json.parseToJsonElement(get("$base/api/diagnostics/interface/search_arp", basic(token)))
+        parseArp(get("$base/api/diagnostics/interface/search_arp", basic(token)))
+    }.getOrDefault(emptyMap())
+
+    /** IP to name from an ARP table reply (a list, or an object with "rows"). The host name wins over the maker's name. */
+    fun parseArp(text: String): Map<String, String> {
+        val root = json.parseToJsonElement(text)
         val rows = (root as? JsonArray) ?: root.jsonObject["rows"]!!.jsonArray
-        rows.map { it.jsonObject }.mapNotNull { r ->
+        return rows.map { it.jsonObject }.mapNotNull { r ->
             val ip = r["ip"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val n = r["hostname"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && it != "?" } ?: r["manufacturer"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             n?.let { ip to it }
         }.toMap()
-    }.getOrDefault(emptyMap())
+    }
 
     /** Pause blocking on a Pi-hole for [seconds], or resume it when null. Never throws; returns "ok" or a short error. */
     fun piholePause(s: Server, token: String, seconds: Int?): String = runCatching {
@@ -178,10 +192,19 @@ object Services {
     private fun get(url: String, headers: Map<String, String>) = request("GET", url, headers, null)
     private fun post(url: String, body: String, headers: Map<String, String> = emptyMap()) = request("POST", url, mapOf("Content-Type" to "application/json") + headers, body)
 
+    /** https: the normal Android check first (real certificates, host name). Only when that fails does the remembered-certificate check take over, for self-signed appliances. */
     private fun request(method: String, url: String, headers: Map<String, String>, body: String?): String {
+        val key = TlsPins.key(URL(url))
+        if (url.startsWith("https") && key !in TlsPins.selfSigned) {
+            try { return send(method, url, headers, body, pinned = false) } catch (_: javax.net.ssl.SSLException) { TlsPins.selfSigned += key }
+        }
+        return send(method, url, headers, body, pinned = true)
+    }
+
+    private fun send(method: String, url: String, headers: Map<String, String>, body: String?, pinned: Boolean): String {
         val u = URL(url)
         val c = u.openConnection() as HttpURLConnection
-        if (c is javax.net.ssl.HttpsURLConnection) { c.sslSocketFactory = TlsPins.factory(TlsPins.key(u)); c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true } }
+        if (pinned && c is javax.net.ssl.HttpsURLConnection) { c.sslSocketFactory = TlsPins.factory(TlsPins.key(u)); c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true } }
         c.requestMethod = method; c.connectTimeout = 2500; c.readTimeout = 3000; c.instanceFollowRedirects = false
         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toByteArray()) } }

@@ -157,7 +157,7 @@ class PcAction : ActionCallback {
         val server = parameters[ID]?.let { c.db.servers().get(it) } ?: return
         val msg = runCatching {
             when (parameters[KIND]) {
-                "suspend" -> c.pc.suspend(server, waitForSleep = false)
+                "suspend" -> c.pc.suspend(c.status.route(server), waitForSleep = false)
                 else -> c.pc.wake(server)
             }.message
         }.getOrElse { it.message ?: "Failed" }

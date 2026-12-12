@@ -27,6 +27,9 @@ object Reachability {
         Reach.Down
     }
 
+    /** One TCP connect, no ping: a quick yes or no for choosing between two addresses. */
+    suspend fun tcpUp(host: String, port: Int, timeoutMs: Int): Boolean = withContext(Dispatchers.IO) { port in 1..65535 && tcp(host, port, timeoutMs) != null }
+
     private fun ping(host: String, timeoutMs: Int): Long? = runCatching {
         val waitSec = ((timeoutMs + 999) / 1000).coerceAtLeast(1)
         val proc = ProcessBuilder("/system/bin/ping", "-c", "1", "-W", waitSec.toString(), "-n", host)

@@ -53,9 +53,9 @@ fun GuestsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
 
     LaunchedEffect(reload) {
         val s = c.db.servers().get(serverId) ?: return@LaunchedEffect
-        server = s
+        server = c.status.route(s) // the away address when the home one does not answer
         token = runCatching { c.secrets.get("svc_${s.id}")?.decodeToString() }.getOrNull().orEmpty()
-        list = withContext(Dispatchers.IO) { runCatching { Services.proxmoxGuests(Services.baseUrl(s, Connector.PROXMOX), token) } }
+        list = withContext(Dispatchers.IO) { runCatching { Services.proxmoxGuests(Services.baseUrl(server!!, Connector.PROXMOX), token) } }
     }
 
     Scaffold(topBar = {

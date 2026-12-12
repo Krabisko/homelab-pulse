@@ -77,7 +77,7 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun wake(server: Server) = pcAction(server.id, PcBusy.WAKING) { c.pc.wake(server) }
-    fun suspendPc(server: Server) = pcAction(server.id, PcBusy.SUSPENDING) { c.pc.suspend(server) }
+    fun suspendPc(server: Server) = pcAction(server.id, PcBusy.SUSPENDING) { c.pc.suspend(c.status.route(server)) }
 
     private fun pcAction(id: Long, kind: PcBusy, block: suspend () -> ActionResult) {
         if (live.value.busy.containsKey(id)) return

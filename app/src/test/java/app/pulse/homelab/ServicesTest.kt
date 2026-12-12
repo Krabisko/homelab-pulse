@@ -92,4 +92,34 @@ class NutTargetTest {
         assertEquals("10.0.0.9" to 3493, Services.nutTarget("10.0.0.9", "10.0.0.2", 3493))
         assertEquals("10.0.0.2" to 3493, Services.nutTarget("http://10.0.0.2:3493", "10.0.0.2", 3493))
     }
+
+    @Test fun proxmoxGuestsSkipTemplatesAndSort() {
+        val g = Services.parseGuests("""{"data":[
+            {"vmid":200,"name":"web","node":"pve","type":"lxc","status":"stopped"},
+            {"vmid":100,"name":"nas","node":"pve","type":"qemu","status":"running"},
+            {"vmid":9000,"name":"tmpl","node":"pve","type":"qemu","status":"stopped","template":1},
+            {"vmid":1,"node":"pve","type":"storage"}]}""")
+        assertEquals(listOf(100, 200), g.map { it.vmid })
+        assertEquals(listOf(true, false), g.map { it.running })
+    }
+
+    @Test fun opnsenseCountsOnlineGateways() {
+        assertEquals("OPNsense: 1/2 gateways online", Services.opnsenseLine("""{"items":[{"name":"WAN","status":"none","status_translated":"Online"},{"name":"WAN2","status":"down","status_translated":"Offline"}]}"""))
+        assertEquals("OPNsense: 0/0 gateways online", Services.opnsenseLine("{}"))
+    }
+
+    @Test fun arpAcceptsListOrRowsAndPrefersHostname() {
+        val rows = """[{"ip":"192.168.1.5","hostname":"printer","manufacturer":"HP"},{"ip":"192.168.1.6","hostname":"?","manufacturer":"Apple"},{"ip":"192.168.1.7","hostname":""}]"""
+        val expect = mapOf("192.168.1.5" to "printer", "192.168.1.6" to "Apple")
+        assertEquals(expect, Services.parseArp(rows))
+        assertEquals(expect, Services.parseArp("""{"rows":$rows}"""))
+    }
+
+    @Test fun truenasLineShowsPoolsAndOpenAlerts() {
+        assertEquals(
+            "TrueNAS: tank online · 1 alert",
+            Services.truenasLine("""[{"name":"tank","status":"ONLINE"}]""", """[{"dismissed":false},{"dismissed":true}]"""),
+        )
+        assertEquals("TrueNAS: no pools", Services.truenasLine("[]", "[]"))
+    }
 }

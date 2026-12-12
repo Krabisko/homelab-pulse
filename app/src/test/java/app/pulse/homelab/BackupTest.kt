@@ -29,6 +29,7 @@ class BackupTest {
         assertEquals(true, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(name = "renamed")))
         assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(host = "10.9.9.9")))
         assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(connectorUrl = "http://evil:1")))
+        assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(altHost = "10.9.9.9"))) // the away address gets the token too
         assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(null, a))
     }
 }

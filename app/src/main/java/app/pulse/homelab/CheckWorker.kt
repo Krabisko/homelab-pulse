@@ -54,6 +54,8 @@ class CheckWorker(private val ctx: Context, params: WorkerParameters) : Coroutin
         if (down.isEmpty() || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         // setBypassDnd only takes effect once the user allows it for this channel in system settings.
+        // Android keeps a channel's importance from its first creation, so the old "down" channel (normal importance) is replaced.
+        nm.deleteNotificationChannel("down")
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Machine down", NotificationManager.IMPORTANCE_HIGH).apply { setBypassDnd(true) })
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         fun post(id: Int, title: String, text: String) = nm.notify(id, Notification.Builder(ctx, CHANNEL)
@@ -64,7 +66,7 @@ class CheckWorker(private val ctx: Context, params: WorkerParameters) : Coroutin
     }
 
     companion object {
-        private const val CHANNEL = "down"
+        private const val CHANNEL = "down_alert"
         private const val PREFS = "alerts"
         private const val RETRIES = 2
         private const val RETRY_GAP_MS = 30_000L

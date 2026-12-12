@@ -50,8 +50,8 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         val s = c.db.servers().get(serverId) ?: return@LaunchedEffect
-        server = s
-        list = c.actions.list(s)
+        server = c.status.route(s) // the away address when the home one does not answer
+        list = c.actions.list(server!!)
     }
 
     Scaffold(topBar = {

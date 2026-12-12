@@ -9,7 +9,7 @@ An Android 17+ app (Material 3 Expressive, Material You colors, Material Symbols
 - suspends PCs over SSH (`sudo systemctl suspend`, locked down with a forced command)
 - adds a home-screen widget and a Quick Settings tile
 
-Status is checked only while the app is open, or when you tap refresh on the widget. Nothing runs in the background.
+Status is checked every 30 seconds while the app is open, when you tap refresh on the widget, and about every 15 minutes in the background (for the widget and for "machine down" alerts on machines where you turned them on).
 
 ## Build
 

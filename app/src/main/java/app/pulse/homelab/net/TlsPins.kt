@@ -12,15 +12,19 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
 /**
- * Trust on first use for https services: home appliances use self-signed certificates, so the first
- * certificate seen for a host:port is remembered and any other one later is refused.
+ * Fallback for https services whose certificate Android does not trust (home appliances are self-signed):
+ * the first certificate seen for a host:port is remembered and any other one later is refused.
+ * Services with a real certificate never get here.
  */
 object TlsPins {
     private lateinit var prefs: SharedPreferences
     fun init(c: Context) { prefs = c.getSharedPreferences("tlspins", Context.MODE_PRIVATE) }
 
+    /** host:port pairs whose certificate failed the normal check; they go straight to the pinned check. */
+    val selfSigned: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     fun key(u: URL) = "${u.host}:${if (u.port > 0) u.port else u.defaultPort}"
-    fun forget(url: String) = runCatching { prefs.edit().remove(key(URL(url))).apply() }
+    fun forget(url: String) = runCatching { val k = key(URL(url)); prefs.edit().remove(k).apply(); selfSigned -= k }
 
     fun factory(key: String): SSLSocketFactory = SSLContext.getInstance("TLS").apply {
         init(null, arrayOf<TrustManager>(object : X509TrustManager {
