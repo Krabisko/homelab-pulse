@@ -121,10 +121,15 @@ fun DashboardScreen(
     // Drag and drop reorders this local list at once; the database is written when the drag ends.
     var order by remember(rawState.servers) { mutableStateOf(rawState.servers.map { it.id }) }
     val orderNow by rememberUpdatedState(order)
-    val byId = rawState.servers.associateBy { it.id }
-    val ordered = order.mapNotNull(byId::get)
+    val byId = remember(rawState.servers) { rawState.servers.associateBy { it.id } }
+    // Derived lists are remembered so a drag step or a clock tick does not rebuild every card's inputs.
+    val ordered = remember(order, byId) { order.mapNotNull(byId::get) }
     // Search narrows the machines drawn; everything below reads this filtered copy.
-    val state = rawState.copy(servers = ordered.filter { query.isBlank() || it.matches(query) })
+    val shown = remember(ordered, query) { if (query.isBlank()) ordered else ordered.filter { it.matches(query) } }
+    val state = remember(rawState, shown) { rawState.copy(servers = shown) }
+    val computers = remember(shown) { shown.filter { it.isComputer } }
+    val categories = remember(shown) { byCategory(shown) }
+    val tree = remember(shown) { hostTree(shown) }
     val snackbar = remember { SnackbarHostState() }
     val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val bigBar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -142,9 +147,9 @@ fun DashboardScreen(
 
     LaunchedEffect(Unit) { vm.messages.collect { scope.launch { snackbar.showSnackbar(it.message) } } }
 
-    // Ticks the "checked 12 s ago" subtitle.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    // Ticks the "checked 12 s ago" subtitle. Only the composables that show it read the value, so the rest of the screen stays still.
+    val nowState = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { nowState.longValue = System.currentTimeMillis(); delay(1000) } }
 
     val open: (Server) -> Unit = { server ->
         if (editing) onEditServer(server.id)
@@ -192,11 +197,11 @@ fun DashboardScreen(
                 IconButton(onClick = onOpenHelp) { Icon(painterResource(R.drawable.ic_help), contentDescription = "Setup and help") }
             }
             if (landscape) TopAppBar(
-                title = { Text("${state.settings.title} · ${subtitle(state, now)}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text("${state.settings.title} · ${subtitle(state, nowState.longValue)}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = actions, scrollBehavior = smallBar,
             ) else LargeFlexibleTopAppBar(
                 title = { Text(state.settings.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = { Text(subtitle(state, now)) },
+                subtitle = { Text(subtitle(state, nowState.longValue)) },
                 actions = actions, scrollBehavior = bigBar,
             )
         },
@@ -209,16 +214,12 @@ fun DashboardScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        val summary: @Composable () -> Unit = {
-            Column(Modifier.entrance(0, entering), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SummaryHero(state, subtitle(state, now), onOpenAlerts)
-                if (state.metrics.isNotEmpty() || state.results.isNotEmpty()) StatGrid(state)
-                if (state.services.isNotEmpty()) ServicesCard(state)
-            }
-        }
+        val summary: @Composable () -> Unit = { SummaryBlock(state, nowState, onOpenAlerts, Modifier.entrance(0, entering)) }
         val showSummary = query.isBlank() && rawState.servers.isNotEmpty()
         PullToRefreshBox(
             isRefreshing = state.refreshing,
+            // A downward drag must move the card, not start a refresh.
+            enabled = !reorder.isAnyItemDragging,
             onRefresh = { vm.pullRefresh() },
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
@@ -247,8 +248,8 @@ fun DashboardScreen(
                     if (state.servers.isEmpty()) { fullSpan("nomatch") { Text("No machine matches \"$query\".") }; return@LazyVerticalGrid }
                     if (showSummary && !landscape) fullSpan("summary") { summary() }
                     gridHeader("Computers", o++, entering)
-                    if (state.computers.isEmpty()) fullSpan("pc-setup") { NoComputers(onOpenHelp, Modifier.entrance(o, entering)) }
-                    state.computers.forEach { pc ->
+                    if (computers.isEmpty()) fullSpan("pc-setup") { NoComputers(onOpenHelp, Modifier.entrance(o, entering)) }
+                    computers.forEach { pc ->
                         val ord = o++
                         item(key = "pc-${pc.id}", span = { GridItemSpan(maxLineSpan) }) {
                             ReorderableItem(reorder, key = "pc-${pc.id}") { dragging ->
@@ -263,7 +264,7 @@ fun DashboardScreen(
                         }
                     }
                     when (state.settings.layout) {
-                        DashboardLayout.TILES -> byCategory(state.servers).forEach { (category, list) ->
+                        DashboardLayout.TILES -> categories.forEach { (category, list) ->
                             gridHeader(category.label, o++, entering)
                             list.forEach { srv ->
                                 val ord = o++
@@ -280,7 +281,6 @@ fun DashboardScreen(
                             }
                         }
                         DashboardLayout.TREE -> {
-                            val tree = hostTree(state.servers)
                             if (tree.isNotEmpty()) gridHeader("Hosts", o++, entering)
                             tree.forEach { node ->
                                 val ord = o++
@@ -316,6 +316,16 @@ fun DashboardScreen(
     }
 }
 
+/** Health ring, totals and services. Reads the clock itself so only this block redraws each second. */
+@Composable
+private fun SummaryBlock(state: DashboardState, now: androidx.compose.runtime.State<Long>, onOpenAlerts: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SummaryHero(state, subtitle(state, now.value), onOpenAlerts)
+        if (state.metrics.isNotEmpty() || state.results.isNotEmpty()) StatGrid(state)
+        if (state.services.isNotEmpty()) ServicesCard(state)
+    }
+}
+
 private fun LazyGridScope.fullSpan(key: String, content: @Composable () -> Unit) =
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
@@ -334,7 +344,7 @@ private fun LazyGridScope.gridHeader(title: String, order: Int, entering: Boolea
 @Composable
 private fun Modifier.dragLook(dragging: Boolean): Modifier {
     val scale by animateFloatAsState(if (dragging) 1.04f else 1f, label = "dragScale")
-    return graphicsLayer { scaleX = scale; scaleY = scale; shadowElevation = if (dragging) 24f else 0f }
+    return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
 /** Edit mode: a primary outline marks every machine you can tap to edit. */

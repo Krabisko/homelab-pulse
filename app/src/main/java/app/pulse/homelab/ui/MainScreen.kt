@@ -11,6 +11,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.VerticalFloatingToolbar
@@ -87,22 +99,38 @@ fun MainScreen(
     // In landscape the pill sits at the left edge, after any cutout or system bar there.
     val startInset = WindowInsets.safeDrawing.asPaddingValues().calculateLeftPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
     val sideSpace = PILL_SPACE + startInset
-    Box(Modifier.fillMaxSize().background(if (tab == Tab.SETTINGS.ordinal) MaterialTheme.pageBackdrop else MaterialTheme.colorScheme.background)) {
-        // Content leaves room for the floating pill: on the left in landscape, and at the bottom on every tab but the dashboard (its list scrolls under the pill).
-        Box(
-            Modifier.fillMaxSize()
-                .padding(start = if (landscape) sideSpace else 0.dp, bottom = if (landscape || tab == 0) 0.dp else PILL_SPACE)
-                .consumeWindowInsets(PaddingValues(start = if (landscape) sideSpace else 0.dp, bottom = if (landscape || tab == 0) 0.dp else PILL_SPACE)),
-        ) {
-            when (Tab.entries[tab]) {
-                Tab.DASHBOARD -> DashboardScreen(
-                    vm = vm, needsLocalNetwork = needsLocalNetwork, onGrantLocalNetwork = onGrantLocalNetwork,
-                    onAddServer = onAddServer, onEditServer = onEditServer, onOpenHelp = onOpenHelp,
-                    onOpenAlerts = { tab = Tab.ALERTS.ordinal },
-                )
-                Tab.ALERTS -> AlertsScreen(c, state, onEditServer)
-                Tab.ANALYTICS -> AnalyticsScreen(c, state, onEditServer)
-                Tab.SETTINGS -> SettingsScreen(c, onOpenHelp, onOpenPage = { ctx.startActivity(SettingsPageActivity.intent(ctx, it)) })
+    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    // Whole-screen moves use a critically damped spring: the expressive bounce looks like wobble at this size.
+    val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))
+    Box(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                val dir = if (targetState > initialState) 1 else -1
+                // Fade through: the old page leaves first, then the new one arrives, so the two never show at once.
+                (fadeIn(tween(210, delayMillis = 90)) + slideInHorizontally(slide) { it / 8 * dir }) togetherWith (fadeOut(tween(90)) + slideOutHorizontally(slide) { -it / 8 * dir })
+            },
+            label = "tab",
+        ) { t ->
+            // Content leaves room for the floating pill: on the left in landscape, and at the bottom on every tab but the dashboard (its list scrolls under the pill).
+            val start = if (landscape) sideSpace else 0.dp
+            val bottom = if (landscape || t == 0) 0.dp else PILL_SPACE
+            Box(
+                Modifier.fillMaxSize()
+                    .background(if (t == Tab.SETTINGS.ordinal) MaterialTheme.pageBackdrop else MaterialTheme.colorScheme.background)
+                    .padding(start = start, bottom = bottom)
+                    .consumeWindowInsets(PaddingValues(start = start, bottom = bottom)),
+            ) {
+                when (Tab.entries[t]) {
+                    Tab.DASHBOARD -> DashboardScreen(
+                        vm = vm, needsLocalNetwork = needsLocalNetwork, onGrantLocalNetwork = onGrantLocalNetwork,
+                        onAddServer = onAddServer, onEditServer = onEditServer, onOpenHelp = onOpenHelp,
+                        onOpenAlerts = { tab = Tab.ALERTS.ordinal },
+                    )
+                    Tab.ALERTS -> AlertsScreen(c, state, onEditServer)
+                    Tab.ANALYTICS -> AnalyticsScreen(c, state, onEditServer)
+                    Tab.SETTINGS -> SettingsScreen(c, onOpenHelp, onOpenPage = { ctx.startActivity(SettingsPageActivity.intent(ctx, it)) })
+                }
             }
         }
         if (landscape) VerticalFloatingToolbar(
@@ -121,8 +149,15 @@ fun MainScreen(
         ) {
             // The current tab shows its name; the others are icons.
             Tab.entries.forEachIndexed { i, t ->
-                if (tab == i) FilledTonalButton(onClick = {}) { Icon(painterResource(t.icon), null); Spacer(Modifier.width(8.dp)); Text(t.label) }
-                else IconButton(onClick = { tab = i }) { Icon(painterResource(t.icon), t.label) }
+                // The label grows in and out as the selection moves.
+                AnimatedContent(
+                    tab == i,
+                    transitionSpec = { (fadeIn(effects) + expandHorizontally()) togetherWith (fadeOut(effects) + shrinkHorizontally()) },
+                    label = "pillItem",
+                ) { selected ->
+                    if (selected) FilledTonalButton(onClick = {}) { Icon(painterResource(t.icon), null); Spacer(Modifier.width(8.dp)); Text(t.label) }
+                    else IconButton(onClick = { tab = i }) { Icon(painterResource(t.icon), t.label) }
+                }
             }
         }
     }
