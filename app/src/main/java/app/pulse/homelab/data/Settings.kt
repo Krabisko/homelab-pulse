@@ -2,6 +2,7 @@ package app.pulse.homelab.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -21,6 +22,7 @@ enum class WakeMethod(val label: String) {
     PROXMOX_SSH("Via Proxmox SSH"),
 }
 
+@Serializable
 data class AppSettings(
     /** Dashboard and widget title. */
     val title: String = "Homelab",
@@ -37,6 +39,8 @@ data class AppSettings(
     /** Machine the Quick Settings tile wakes; 0 means the first wakeable one. */
     val tileServerId: Long = 0,
     val layout: DashboardLayout = DashboardLayout.TILES,
+    /** Ask for fingerprint or screen lock when the app opens. */
+    val appLock: Boolean = false,
 ) {
     val relayConfigured get() = relayHost.isNotBlank() && relaySshUser.isNotBlank()
 }
@@ -56,6 +60,7 @@ private object K {
     val relayNic = stringPreferencesKey("relay_nic")
     val wakeMethod = stringPreferencesKey("wake_method")
     val lastStatus = stringPreferencesKey("last_status")
+    val appLock = booleanPreferencesKey("app_lock")
 }
 
 /** Last check result per server, kept so the widget can draw without running checks itself. */
@@ -103,6 +108,7 @@ class SettingsRepository(private val context: Context) {
             p[K.relaySshPort] = s.relaySshPort
             p[K.relayNic] = s.relayNic
             p[K.wakeMethod] = s.wakeMethod.name
+            p[K.appLock] = s.appLock
         }
     }
 
@@ -121,6 +127,7 @@ class SettingsRepository(private val context: Context) {
             relayNic = this[K.relayNic] ?: d.relayNic,
             wakeMethod = this[K.wakeMethod]?.let { n -> WakeMethod.entries.firstOrNull { it.name == n } }
                 ?: d.wakeMethod,
+            appLock = this[K.appLock] ?: d.appLock,
         )
     }
 }

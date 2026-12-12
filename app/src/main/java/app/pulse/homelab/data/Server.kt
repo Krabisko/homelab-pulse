@@ -11,6 +11,7 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
 
 /** Dashboard section a machine type belongs to. */
 enum class Category(val label: String) {
@@ -41,6 +42,7 @@ enum class ServerType(val label: String, val defaultPort: Int, val defaultScheme
     }
 }
 
+@Serializable
 @Entity(tableName = "servers")
 data class Server(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

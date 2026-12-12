@@ -13,8 +13,8 @@ android {
         applicationId = "app.pulse.homelab"
         minSdk = 37
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.0.0-beta"
+        versionCode = 7
+        versionName = "1.1.0-alpha"
     }
 
     // Play upload key: set PULSE_KEYSTORE, PULSE_KEYSTORE_PASSWORD, PULSE_KEY_ALIAS, PULSE_KEY_PASSWORD. Without them the release is debug-signed (sideload).

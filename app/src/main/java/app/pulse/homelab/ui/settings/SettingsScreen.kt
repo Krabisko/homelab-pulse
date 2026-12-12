@@ -31,7 +31,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.Alignment
+import app.pulse.homelab.data.Backup
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -74,6 +79,28 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
         wakeable = c.db.servers().getAll().filter { it.canWake }
     }
     val cur = s
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val msg = runCatching {
+                val text = Backup.export(c.db.servers(), c.settings)
+                context.contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+                "Backup saved"
+            }.getOrElse { "Export failed: ${it.message}" }
+            snackbar.showSnackbar(msg)
+        }
+    }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val msg = runCatching {
+                val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                val n = Backup.import(text, c.db.servers(), c.settings)
+                s = c.settings.current()
+                runCatching { StatusWidget().updateAll(context) }
+                "Restored $n machines"
+            }.getOrElse { "Import failed: ${it.message}" }
+            snackbar.showSnackbar(msg)
+        }
+    }
     // The NIC is written into the relay script, so it must be a plain interface name.
     val nicValid = cur == null || SetupScripts.validNic(cur.relayNic)
 
@@ -184,6 +211,22 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                         )
                     }
                 }
+            }
+
+            Section("Security")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Lock the app", style = MaterialTheme.typography.bodyLarge)
+                    Hint("Fingerprint or screen lock to open it. The widget and Quick Settings tile are not locked.")
+                }
+                Switch(checked = cur.appLock, onCheckedChange = { update { copy(appLock = it) } })
+            }
+
+            Section("Backup")
+            Hint("Machines and settings as a JSON file. SSH keys and pinned host keys stay on this phone, so after a restore on a new phone, re-run the setup scripts.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { exportFile.launch("homelab-pulse-backup.json") }, modifier = Modifier.weight(1f)) { Text("Export") }
+                OutlinedButton(onClick = { importFile.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.weight(1f)) { Text("Import") }
             }
 
             Spacer(Modifier.height(4.dp))

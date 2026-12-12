@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         }
         val c = container
         setContent {
-            PulseTheme {
+            PulseTheme { AppLock(c) {
                 var granted by remember { mutableStateOf(hasLocalNetwork()) }
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
                 val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                     onOpenSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
                     onOpenHelp = { startActivity(Intent(this, HelpActivity::class.java)) },
                 )
-            }
+            } }
         }
     }
 
@@ -74,7 +74,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PulseTheme { SettingsScreen(container, onBack = ::finish) } }
+        setContent { PulseTheme { AppLock(container) { SettingsScreen(container, onBack = ::finish) } } }
     }
 }
 
@@ -91,7 +91,7 @@ class EditActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val id = intent.getLongExtra(ID, -1).takeIf { it >= 0 }
-        setContent { PulseTheme { ServerEditScreen(id, container, onDone = ::finish) } }
+        setContent { PulseTheme { AppLock(container) { ServerEditScreen(id, container, onDone = ::finish) } } }
     }
 
     companion object {
