@@ -69,7 +69,7 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                         "Could not read the actions: ${l.exceptionOrNull()?.message}. Run the Actions setup script from Setup and help on this machine.",
                         color = MaterialTheme.colorScheme.error,
                     )
-                    l.getOrThrow().isEmpty() -> Text("No actions yet. Add executable files to /etc/pulse/actions on the machine.")
+                    l.getOrThrow().isEmpty() -> Text("No actions yet. Add executable files to /etc/homelab-pulse/actions on the machine.")
                     else -> Text("Tap an action to run it on the machine. It asks first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

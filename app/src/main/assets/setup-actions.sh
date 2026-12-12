@@ -18,17 +18,17 @@ if ! id "$USER_NAME" &>/dev/null; then
 fi
 passwd -l "$USER_NAME" >/dev/null
 
-# 2. The runner: it only starts files from /etc/pulse/actions, picked by name.
+# 2. The runner: it only starts files from /etc/homelab-pulse/actions, picked by name.
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 cat >"$tmp" <<'PULSE_RUN'
 @RUN_SCRIPT@
 PULSE_RUN
 install -m 0755 -o root -g root "$tmp" /usr/local/sbin/pulse-run
-install -d -m 0755 -o root -g root /etc/pulse/actions
-if [[ -z $(ls -A /etc/pulse/actions) ]]; then
-    printf '%s\n' '#!/bin/sh' '# Show how long this machine has been up' 'uptime' >/etc/pulse/actions/uptime
-    chmod 0755 /etc/pulse/actions/uptime
+install -d -m 0755 -o root -g root /etc/homelab-pulse/actions
+if [[ -z $(ls -A /etc/homelab-pulse/actions) ]]; then
+    printf '%s\n' '#!/bin/sh' '# Show how long this machine has been up' 'uptime' >/etc/homelab-pulse/actions/uptime
+    chmod 0755 /etc/homelab-pulse/actions/uptime
 fi
 
 # 3. sudo: the runner and nothing else.
@@ -48,6 +48,6 @@ install -m 0600 -o "$USER_NAME" -g "$USER_NAME" "$tmp" "$ak"
 
 echo
 echo "Done. In Homelab Pulse, turn on Actions on this machine's edit screen (SSH user: $USER_NAME)."
-echo "Add your own actions as executable files in /etc/pulse/actions."
+echo "Add your own actions as executable files in /etc/homelab-pulse/actions."
 echo "The second line of a file, starting with #, is shown as its description."
 PULSE_SETUP

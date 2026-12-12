@@ -125,7 +125,7 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
                 relayProblem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
             Step(5, "One-tap actions (optional)") {
-                Body("Run your own commands on a machine from the Actions button, for example restart a service or reboot. You write each action as an executable file in /etc/pulse/actions on the machine. The phone can only pick one of those files by name, so a lost phone cannot run anything else.")
+                Body("Run your own commands on a machine from the Actions button, for example restart a service or reboot. You write each action as an executable file in /etc/homelab-pulse/actions on the machine. The phone can only pick one of those files by name, so a lost phone cannot run anything else.")
                 Body("Paste this script on the machine as user $PC_USER (use the second one on the Proxmox relay). Then turn on One-tap actions on its edit screen and set its SSH user to the same user.")
                 actionsScript?.let { ScriptCard("Actions script", it) }
                 actionsRelayScript?.let { ScriptCard("Actions script for the relay user", it) }

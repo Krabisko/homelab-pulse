@@ -1,7 +1,7 @@
 #!/bin/sh
 # Homelab Pulse: runs one named action from the actions folder. The folder belongs to root, so the phone can only pick a name from it.
 # Called through sudo by the app's forced command with ONE argument: "list" or "run NAME".
-dir=${PULSE_ACTIONS_DIR:-/etc/pulse/actions}
+dir=${PULSE_ACTIONS_DIR:-/etc/homelab-pulse/actions}
 set -f # no globbing while the argument is split
 set -- $1
 set +f
