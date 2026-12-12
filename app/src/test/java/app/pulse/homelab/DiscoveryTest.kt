@@ -10,8 +10,16 @@ class DiscoveryTest {
         assertEquals(ServerType.PROXMOX, Discovery.guess(listOf(22, 8006), "whatever"))
         assertEquals(ServerType.HOME_ASSISTANT, Discovery.guess(listOf(8123), null))
         assertEquals(ServerType.TRUENAS, Discovery.guess(listOf(443), "truenas.home.arpa"))
-        assertEquals(ServerType.RASPBERRY_PI, Discovery.guess(listOf(22), "pi-hole.lan"))
+        assertEquals(ServerType.RASPBERRY_PI, Discovery.guess(listOf(22), "pi-4.lan"))
         assertEquals(ServerType.OTHER, Discovery.guess(listOf(22), null))
+        assertEquals(ServerType.OPNSENSE, Discovery.guess(listOf(80, 443), "OPNsense - Login"))
+        assertEquals(ServerType.DNS, Discovery.guess(listOf(80), "Pi-hole beta"))
+    }
+
+    @Test fun nameFallsBackFromHostnameToTitleToIp() {
+        assertEquals("nas", app.pulse.homelab.net.Found("1.2.3.4", listOf(80), "nas.home.arpa", "x").name)
+        assertEquals("TrueNAS", app.pulse.homelab.net.Found("1.2.3.4", listOf(80), null, "TrueNAS").name)
+        assertEquals("1.2.3.4", app.pulse.homelab.net.Found("1.2.3.4", listOf(80), null, null).name)
     }
 
     @Test fun candidatesCoverTheSubnetWithoutSelf() {
