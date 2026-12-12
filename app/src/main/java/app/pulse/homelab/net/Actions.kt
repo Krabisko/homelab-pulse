@@ -16,6 +16,12 @@ class Actions(private val keys: KeyManager, private val pins: HostKeyPins) {
         return call(s, "run $name", 70_000).map { parseRun(it) }
     }
 
+    /** The action's file as it is on the machine, so you can read what "run" will start. */
+    suspend fun show(s: Server, name: String): Result<String> {
+        require(NAME.matches(name)) { "bad action name" }
+        return call(s, "show $name", 8000)
+    }
+
     private suspend fun call(s: Server, command: String, timeoutMs: Int): Result<String> =
         when (val o = Ssh.runForced(s.host, s.sshPort, s.sshUser, keys.privateKey(KeyRole.RUN), pins, command = command, timeoutMs = timeoutMs)) {
             is SshOutcome.Ok -> Result.success(o.stdout)

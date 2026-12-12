@@ -114,6 +114,12 @@ class ActionsRunnerTest {
         assertEquals(3, r.exit); assertEquals("hello", r.output)
     }
 
+    @Test fun showPrintsTheActionFileAndRefusesBadNames() {
+        val d = dirWith(Triple("hi", "#!/bin/sh\n# d\necho hello\n", true), Triple("plain", "x", false))
+        assertEquals("#!/bin/sh\n# d\necho hello\n", runner(d, "show hi").second)
+        for (bad in listOf("show ../etc/passwd", "show .x", "show plain", "show missing", "show")) assertEquals("input '$bad'", 2, runner(d, bad).first)
+    }
+
     @Test fun badNamesAndMissingActionsAreRefused() {
         val d = dirWith(Triple("ok", "#!/bin/sh\n# d\ntrue\n", true))
         for (bad in listOf("run ../etc/passwd", "run .hidden", "run a;id", "run \$(id)", "run", "run missing", "rm -rf /", "")) {

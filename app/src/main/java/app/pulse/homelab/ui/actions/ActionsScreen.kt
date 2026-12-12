@@ -90,10 +90,26 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
     }
 
     confirm?.let { a ->
+        var script by remember(a) { mutableStateOf<Result<String>?>(null) }
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("Run ${a.name}?") },
-            text = { Text("It runs as root on ${server?.name ?: "the machine"}.${if (a.description.isNotBlank()) "\n\n${a.description}" else ""}") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("It runs as root on ${server?.name ?: "the machine"}.")
+                    if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Command: ${runLine(a.name)}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    val sc = script
+                    when {
+                        sc == null -> TextButton(onClick = {
+                            val s = server ?: return@TextButton
+                            scope.launch { script = c.actions.show(s, a.name) }
+                        }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Show what the script does") }
+                        sc.isSuccess -> Text(sc.getOrThrow().ifBlank { "(empty file)" }, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                        else -> Text("Could not read the script: ${sc.exceptionOrNull()?.message}. Run the Actions setup script again to update the machine.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = null
@@ -115,6 +131,7 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                 val text = res?.let { it.output.ifBlank { "(no output)" } + "\n\n" + if (it.exit == 0) "Done." else "Exit status ${it.exit ?: "unknown"}." }
                     ?: "Failed: ${r.exceptionOrNull()?.message}"
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("$ ${runLine(name)}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -122,3 +139,6 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
         )
     }
 }
+
+/** What the machine's forced command executes for this action. */
+private fun runLine(name: String) = "sudo /usr/local/sbin/pulse-run run $name"
