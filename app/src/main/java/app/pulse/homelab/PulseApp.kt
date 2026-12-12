@@ -34,6 +34,7 @@ class AppContainer(context: Context) {
     val pins: HostKeyPins = PrefsHostKeyPins(context)
     val keys = KeyManager(context, secrets)
     val pc = PcController(settings, keys, pins, network)
+    val actions = app.pulse.homelab.net.Actions(keys, pins)
     val status = StatusChecker(context, db.servers(), settings, keys, pins)
 }
 

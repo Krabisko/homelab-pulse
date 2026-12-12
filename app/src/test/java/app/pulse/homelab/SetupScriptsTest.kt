@@ -80,3 +80,61 @@ class SetupScriptsTest {
         assertNull(Metrics.parse("cpu=1 mem_used=1 mem_total=2 rx=1 tx=1")!!.tempC)
     }
 }
+
+class ActionsRunnerTest {
+    private val assets = File("src/main/assets")
+    private val key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOZcm5l2fE0aB1nW3l0dGFtcGVyZWRrZXlibG9iMTIz homelab-pulse-run"
+
+    private fun runner(dir: File, arg: String): Pair<Int, String> {
+        val pb = ProcessBuilder("sh", File(assets, "pulse-run.sh").path, arg).redirectErrorStream(true)
+        pb.environment()["PULSE_ACTIONS_DIR"] = dir.path
+        val p = pb.start(); p.outputStream.close()
+        val out = p.inputStream.bufferedReader().readText()
+        assertTrue(p.waitFor(20, TimeUnit.SECONDS))
+        return p.exitValue() to out
+    }
+
+    private fun dirWith(vararg files: Triple<String, String, Boolean>) = java.nio.file.Files.createTempDirectory("actions").toFile().also { d ->
+        files.forEach { (n, body, exec) -> File(d, n).apply { writeText(body); setExecutable(exec) } }
+    }
+
+    @Test fun listsOnlyExecutableFilesWithTheirDescription() {
+        val d = dirWith(Triple("restart-web", "#!/bin/sh\n# Restart the web server\ntrue\n", true), Triple("notes", "x", false))
+        val (code, out) = runner(d, "list")
+        assertEquals(0, code)
+        assertEquals("restart-web\tRestart the web server\n", out)
+    }
+
+    @Test fun runReturnsOutputAndExitCode() {
+        val d = dirWith(Triple("hi", "#!/bin/sh\n# d\necho hello\nexit 3\n", true))
+        val (code, out) = runner(d, "run hi")
+        assertEquals(0, code)
+        assertEquals("hello\n\npulse-exit=3\n", out)
+        val r = app.pulse.homelab.net.Actions.parseRun(out)
+        assertEquals(3, r.exit); assertEquals("hello", r.output)
+    }
+
+    @Test fun badNamesAndMissingActionsAreRefused() {
+        val d = dirWith(Triple("ok", "#!/bin/sh\n# d\ntrue\n", true))
+        for (bad in listOf("run ../etc/passwd", "run .hidden", "run a;id", "run \$(id)", "run", "run missing", "rm -rf /", "")) {
+            assertEquals("input '$bad'", 2, runner(d, bad).first)
+        }
+    }
+
+    @Test fun setupScriptRendersAndParses() {
+        val read = { n: String -> File(assets, n).readText() }
+        assertNull(SetupScripts.actions(read, "root; id", key))
+        assertNull(SetupScripts.actions(read, "pulsesleep", "ssh-rsa AAAA x"))
+        val script = SetupScripts.actions(read, "pulsesleep", key)!!
+        assertFalse(script, Regex("@[A-Z_]+@").containsMatchIn(script))
+        val body = script.lines().drop(1).dropLast(1).joinToString("\n")
+        val f = File.createTempFile("pulse", ".sh").apply { writeText(body); deleteOnExit() }
+        val p = ProcessBuilder("bash", "-n", f.path).redirectErrorStream(true).start()
+        assertEquals(p.inputStream.bufferedReader().readText(), 0, p.waitFor())
+    }
+
+    @Test fun parseListSkipsLinesThatCouldNotBeRun() {
+        val l = app.pulse.homelab.net.Actions.parseList("good\tdesc\n../bad\tx\n\n-n\ty\nok2\t\n")
+        assertEquals(listOf("good" to "desc", "ok2" to ""), l.map { it.name to it.description })
+    }
+}

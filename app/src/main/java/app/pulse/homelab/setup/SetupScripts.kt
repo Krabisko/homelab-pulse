@@ -32,4 +32,12 @@ object SetupScripts {
             .replace("@WAKE_KEY@", wakeKey)
             .replace("@STATS_KEY@", statsKey)
     }
+
+    fun actions(read: (String) -> String, user: String, runKey: String): String? {
+        if (!validUser(user) || !validKey(runKey)) return null
+        return read("setup-actions.sh")
+            .replace("@RUN_SCRIPT@", read("pulse-run.sh").trimEnd())
+            .replace("@USER@", user)
+            .replace("@RUN_KEY@", runKey)
+    }
 }

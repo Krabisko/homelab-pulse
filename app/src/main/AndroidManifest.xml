@@ -43,6 +43,7 @@
         <activity android:name=".ui.EditActivity" android:exported="false" />
         <activity android:name=".ui.HistoryActivity" android:exported="false" />
         <activity android:name=".ui.DiscoverActivity" android:exported="false" />
+        <activity android:name=".ui.ActionsActivity" android:exported="false" />
 
         <receiver
             android:name=".widget.StatusWidgetReceiver"

@@ -8,11 +8,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** The two app-owned SSH keys. Each is only ever good for one forced command on one host. */
+/** The app-owned SSH keys. Each is only ever good for one forced command on one host. */
 enum class KeyRole(val id: String, val comment: String) {
     WAKE("wake", "homelab-pulse-wake"),
     SUSPEND("suspend", "homelab-pulse-suspend"),
     STATS("stats", "homelab-pulse-stats"),
+    RUN("run", "homelab-pulse-run"),
 }
 
 class KeyManager(context: Context, private val secrets: SecretStore) {

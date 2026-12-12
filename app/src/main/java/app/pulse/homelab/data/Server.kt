@@ -85,6 +85,8 @@ data class Server(
     @ColumnInfo(defaultValue = "") val connectorUrl: String = "",
     /** Your own login for "Open terminal" (Termux or another SSH app). Pulse keeps no password or key for it. */
     @ColumnInfo(defaultValue = "") val termUser: String = "",
+    /** The actions script is set up on this machine: show the Actions button. Uses [sshUser]. */
+    @ColumnInfo(defaultValue = "0") val actions: Boolean = false,
 ) {
     val canWake get() = mac.isNotBlank()
     val canSuspend get() = canWake && sshUser.isNotBlank()
@@ -114,7 +116,7 @@ interface ServerDao {
     suspend fun delete(server: Server)
 }
 
-@Database(entities = [Server::class, Check::class], version = 6, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)])
+@Database(entities = [Server::class, Check::class], version = 7, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)])
 abstract class AppDb : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun checks(): CheckDao

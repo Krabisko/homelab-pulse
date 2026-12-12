@@ -22,6 +22,7 @@ import app.pulse.homelab.ui.dashboard.DashboardViewModel
 import app.pulse.homelab.ui.edit.ServerEditScreen
 import app.pulse.homelab.ui.help.HelpScreen
 import app.pulse.homelab.ui.settings.SettingsScreen
+import app.pulse.homelab.ui.actions.ActionsScreen
 import app.pulse.homelab.ui.discover.DiscoverScreen
 import app.pulse.homelab.ui.edit.Prefill
 import app.pulse.homelab.ui.history.HistoryScreen
@@ -145,5 +146,19 @@ class DiscoverActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+class ActionsActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val id = intent.getLongExtra(ID, -1)
+        setContent { PulseTheme { AppLock(container) { ActionsScreen(id, container, onBack = ::finish) } } }
+    }
+
+    companion object {
+        private const val ID = "id"
+        fun intent(from: android.content.Context, id: Long) = Intent(from, ActionsActivity::class.java).putExtra(ID, id)
     }
 }

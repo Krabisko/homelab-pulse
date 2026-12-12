@@ -85,6 +85,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
     val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     var specs by remember { mutableStateOf("") }
     var termUser by remember { mutableStateOf("") }
+    var actions by remember { mutableStateOf(false) }
     var connector by remember { mutableStateOf<Connector?>(null) }
     var connectorUrl by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") } // blank on edit = keep the saved token
@@ -102,7 +103,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 port = s.checkPort.toString(); webUrl = s.webUrl; webUrlTouched = true
                 mac = s.mac; sshUser = s.sshUser; sshPort = s.sshPort.toString(); parentId = s.parentId
                 alert = s.alert; specs = s.specs
-                termUser = s.termUser
+                termUser = s.termUser; actions = s.actions
                 connector = Connector.fromName(s.connector); connectorUrl = s.connectorUrl
                 hasToken = runCatching { c.secrets.get("svc_${s.id}") != null }.getOrDefault(false)
             }
@@ -127,7 +128,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
         sshUser = sshUser.trim(), sshPort = sshPortNum ?: 22,
         parentId = parentId.takeIf { type.category != Category.COMPUTER },
         alert = alert, specs = specs.trim(),
-        connector = connector?.name.orEmpty(), connectorUrl = connectorUrl.trim(), termUser = termUser.trim(),
+        connector = connector?.name.orEmpty(), connectorUrl = connectorUrl.trim(), termUser = termUser.trim(), actions = actions,
     )
 
     Scaffold(
@@ -219,6 +220,17 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                     // Asked here, when it is needed, not at launch.
                     if (it && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 })
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("One-tap actions", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Shows an Actions button that runs commands you defined on the machine, such as restarting a service. Needs the Actions setup script from Setup and help, and the SSH user below.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(checked = actions, onCheckedChange = { actions = it })
             }
 
             Section("Terminal (optional)")

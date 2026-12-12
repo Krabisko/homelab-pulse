@@ -329,6 +329,13 @@ private fun subtitle(state: DashboardState, now: Long): String {
 }
 
 @Composable
+private fun ActionsButton(server: Server, up: Boolean) {
+    if (!server.actions || server.sshUser.isBlank() || !up) return
+    val context = LocalContext.current
+    TextButton(onClick = { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Actions") }
+}
+
+@Composable
 private fun ServiceLine(text: String?) {
     if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
@@ -433,6 +440,7 @@ private fun PcCard(
                     )
                     MetricsLine(metrics.takeIf { up })
                     ServiceLine(service.takeIf { up })
+                    ActionsButton(server, up)
                 }
                 if (mover != null) {
                     ArrangeButtons(mover, server.name, horizontal = false)
@@ -560,6 +568,7 @@ private fun ServerTile(
             )
             MetricsLine(metrics.takeIf { reach is Reach.Up }, short = true)
             ServiceLine(service.takeIf { reach is Reach.Up })
+            ActionsButton(server, reach is Reach.Up)
         }
     }
 }
@@ -609,6 +618,7 @@ private fun HostCard(
                 )
                 MetricsLine(state.metrics[host.id].takeIf { reach is Reach.Up })
                 ServiceLine(state.services[host.id].takeIf { reach is Reach.Up })
+                ActionsButton(host, reach is Reach.Up)
             }
             if (hostMover != null) ArrangeButtons(hostMover, host.name, horizontal = false)
             else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
@@ -629,6 +639,7 @@ private fun HostCard(
                             Text(child.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             MetricsLine(state.metrics[child.id].takeIf { r is Reach.Up }, short = true)
                             ServiceLine(state.services[child.id].takeIf { r is Reach.Up })
+                            ActionsButton(child, r is Reach.Up)
                         }
                         if (childMover != null) ArrangeButtons(childMover(child), child.name, horizontal = false)
                         else StatusPill(r, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)

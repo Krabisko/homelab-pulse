@@ -72,6 +72,8 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var pcScript by remember { mutableStateOf<String?>(null) }
     var relayScript by remember { mutableStateOf<String?>(null) }
+    var actionsScript by remember { mutableStateOf<String?>(null) }
+    var actionsRelayScript by remember { mutableStateOf<String?>(null) }
     var relayProblem by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
     val version = remember {
@@ -84,6 +86,9 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
         val stats = c.keys.publicKey(KeyRole.STATS)
         pcScript = SetupScripts.pc(read, PC_USER, c.keys.publicKey(KeyRole.SUSPEND), stats)
         relayScript = SetupScripts.relay(read, s.relaySshUser, s.relayNic, c.keys.publicKey(KeyRole.WAKE), stats)
+        val runKey = c.keys.publicKey(KeyRole.RUN)
+        actionsScript = SetupScripts.actions(read, PC_USER, runKey)
+        actionsRelayScript = SetupScripts.actions(read, s.relaySshUser, runKey)
         relayProblem = if (relayScript == null) "Check the relay's SSH user and network interface in Settings." else null
     }
 
@@ -119,7 +124,13 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
                 relayScript?.let { ScriptCard("Relay setup script", it) }
                 relayProblem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
-            Step(5, "Try it") {
+            Step(5, "One-tap actions (optional)") {
+                Body("Run your own commands on a machine from the Actions button, for example restart a service or reboot. You write each action as an executable file in /etc/pulse/actions on the machine. The phone can only pick one of those files by name, so a lost phone cannot run anything else.")
+                Body("Paste this script on the machine as user $PC_USER (use the second one on the Proxmox relay). Then turn on One-tap actions on its edit screen and set its SSH user to the same user.")
+                actionsScript?.let { ScriptCard("Actions script", it) }
+                actionsRelayScript?.let { ScriptCard("Actions script for the relay user", it) }
+            }
+            Step(6, "Try it") {
                 Body("Tap Wake on a PC card. To check the relay from home, use Test wake through relay on the PC's edit screen.")
             }
 
