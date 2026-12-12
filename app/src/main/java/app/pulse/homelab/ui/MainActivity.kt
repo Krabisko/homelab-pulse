@@ -158,6 +158,19 @@ class DiscoverActivity : ComponentActivity() {
     }
 }
 
+class GuestsActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val id = intent.getLongExtra("id", -1)
+        setContent { PulseTheme { AppLock(container) { app.pulse.homelab.ui.actions.GuestsScreen(id, container, onBack = ::finish) } } }
+    }
+
+    companion object {
+        fun intent(from: android.content.Context, id: Long) = Intent(from, GuestsActivity::class.java).putExtra("id", id)
+    }
+}
+
 class ActionsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

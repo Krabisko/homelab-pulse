@@ -324,8 +324,11 @@ private fun subtitle(state: DashboardState, now: Long): String {
 
 @Composable
 private fun ActionsButton(server: Server, up: Boolean) {
-    if (!server.actions || server.sshUser.isBlank() || !up) return
     val context = LocalContext.current
+    if (up && server.connector == app.pulse.homelab.data.Connector.PROXMOX.name) {
+        TextButton(onClick = { context.startActivity(app.pulse.homelab.ui.GuestsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Guests") }
+    }
+    if (!server.actions || server.sshUser.isBlank() || !up) return
     TextButton(onClick = { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Actions") }
 }
 

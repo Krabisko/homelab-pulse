@@ -31,6 +31,18 @@ if [[ -z $(ls -A /etc/homelab-pulse/actions) ]]; then
     chmod 0755 /etc/homelab-pulse/actions/uptime
 fi
 
+# Docker: one list, one prune, and logs and restart for each container that exists now (re-run to add new ones).
+if command -v docker >/dev/null; then
+    a=/etc/homelab-pulse/actions
+    mk() { [[ -e $a/$1 ]] || { printf '%s\n' '#!/bin/sh' "# $2" "$3" >"$a/$1"; chmod 0755 "$a/$1"; }; }
+    mk docker-ps "List all containers and their state" "docker ps -a --format 'table {{.Names}}\t{{.Status}}'"
+    mk docker-prune "Remove dangling images" "docker image prune -f"
+    for n in $(docker ps -a --format '{{.Names}}'); do
+        mk "docker-logs-$n" "Last 200 log lines of $n" "docker logs --tail 200 $n 2>&1"
+        mk "docker-restart-$n" "Restart container $n" "docker restart $n"
+    done
+fi
+
 # 3. sudo: the runner and nothing else.
 printf '%s\n' "# Homelab Pulse: $USER_NAME may run the actions runner, nothing else." \
     "$USER_NAME ALL=(root) NOPASSWD: /usr/local/sbin/pulse-run *" >"$tmp"

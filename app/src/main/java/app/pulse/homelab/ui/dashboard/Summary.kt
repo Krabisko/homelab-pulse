@@ -2,6 +2,8 @@
 
 package app.pulse.homelab.ui.dashboard
 
+import app.pulse.homelab.container
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,6 +114,22 @@ fun ServicesCard(state: DashboardState, modifier: Modifier = Modifier) {
                     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (state.servers.any { it.connector == app.pulse.homelab.data.Connector.PIHOLE.name }) PiholePause()
         }
+    }
+}
+
+/** Pause ad blocking on all Pi-holes at once, or resume it. */
+@Composable
+private fun PiholePause() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun go(sec: Int?) = scope.launch {
+        val r = context.container.pausePihole(sec)
+        android.widget.Toast.makeText(context, if (r == "ok") (if (sec == null) "Blocking resumed" else "Blocking paused") else r, android.widget.Toast.LENGTH_LONG).show()
+    }
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(30 to "30 s", 300 to "5 min", 600 to "10 min").forEach { (s, l) -> androidx.compose.material3.AssistChip(onClick = { go(s) }, label = { Text("Pause $l") }) }
+        androidx.compose.material3.AssistChip(onClick = { go(null) }, label = { Text("Resume") })
     }
 }

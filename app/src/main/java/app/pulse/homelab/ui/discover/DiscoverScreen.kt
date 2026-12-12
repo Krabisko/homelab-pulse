@@ -42,7 +42,13 @@ fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) 
     LaunchedEffect(Unit) {
         if (!allowed) { scanning = false; return@LaunchedEffect }
         val known = c.db.servers().getAll().map { it.host }.toSet()
-        val r = Discovery.scan(context)
+        // A router with an OPNsense connector knows names for hosts that have no reverse DNS.
+        val router = c.db.servers().getAll().firstOrNull { it.connector == app.pulse.homelab.data.Connector.OPNSENSE.name }
+        val names = router?.let { s ->
+            val t = runCatching { c.secrets.get("svc_${s.id}")?.decodeToString() }.getOrNull().orEmpty()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.pulse.homelab.net.Services.arpNames(s, t) }
+        }.orEmpty()
+        val r = Discovery.scan(context, names)
         offline = r == null
         found = r.orEmpty().filter { it.ip !in known && it.hostname !in known }
         scanning = false

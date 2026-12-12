@@ -73,7 +73,7 @@ object Discovery {
     }
 
     /** TCP-connect scan, 100 at a time. Reverse DNS is asked only for hosts that answered. */
-    suspend fun scan(context: Context): List<Found>? = coroutineScope {
+    suspend fun scan(context: Context, names: Map<String, String> = emptyMap()): List<Found>? = coroutineScope {
         val (ip, prefix) = localAddress(context) ?: return@coroutineScope null
         val gate = Semaphore(100)
         val open = candidates(ip, prefix).flatMap { host -> PORTS.map { host to it } }.map { (host, port) ->
@@ -83,7 +83,7 @@ object Discovery {
             async(Dispatchers.IO) {
                 val name = withTimeoutOrNull(2000) { async(Dispatchers.IO) { reverse(host) }.await() }
                 val title = withTimeoutOrNull(3000) { async(Dispatchers.IO) { pageTitle(host, ports) }.await() }
-                Found(host, ports.sorted(), name, title)
+                Found(host, ports.sorted(), name ?: names[host], title)
             }
         }.awaitAll().sortedBy { it.ip.substringAfterLast('.').toInt() }
     }

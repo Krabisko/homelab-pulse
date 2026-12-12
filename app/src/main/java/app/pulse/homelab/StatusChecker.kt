@@ -39,7 +39,7 @@ class StatusChecker(
 ) {
     suspend fun checkAll(): CheckResults = coroutineScope {
         val servers = dao.getAll()
-        val results = servers.map { srv -> async { srv to Reachability.check(srv.host, srv.checkPort) } }.awaitAll()
+        val results = servers.map { orig -> async { val srv = route(orig); srv to Reachability.check(srv.host, srv.checkPort) } }.awaitAll()
         val up = results.filter { it.second is Reach.Up }
         val now = System.currentTimeMillis()
         // Stats (SSH) and service reads run side by side, so a slow one does not hold up the other.
@@ -56,6 +56,10 @@ class StatusChecker(
         runCatching { StatusWidget().updateAll(context) }
         CheckResults(results.associate { it.first.id to it.second }, metrics, now, services)
     }
+
+    /** Home address first with a short probe; when it does not answer (away from home), use [Server.altHost]. */
+    private suspend fun route(srv: Server): Server =
+        if (srv.altHost.isBlank() || Reachability.check(srv.host, srv.checkPort, 500) is Reach.Up) srv else srv.copy(host = srv.altHost)
 
     private val serviceCache = java.util.concurrent.ConcurrentHashMap<Long, Pair<Long, String>>()
 

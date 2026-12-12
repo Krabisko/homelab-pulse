@@ -85,6 +85,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
     var parentId by remember { mutableStateOf<Long?>(null) }
     var alert by remember { mutableStateOf(false) }
     val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    var altHost by remember { mutableStateOf("") }
     var specs by remember { mutableStateOf("") }
     var termUser by remember { mutableStateOf("") }
     var actions by remember { mutableStateOf(false) }
@@ -105,7 +106,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 existing = s; name = s.name; host = s.host; type = s.type
                 port = s.checkPort.toString(); webUrl = s.webUrl; webUrlTouched = true
                 mac = s.mac; sshUser = s.sshUser; sshPort = s.sshPort.toString(); parentId = s.parentId
-                alert = s.alert; specs = s.specs
+                alert = s.alert; specs = s.specs; altHost = s.altHost
                 termUser = s.termUser; actions = s.actions
                 connector = Connector.fromName(s.connector); connectorUrl = s.connectorUrl
                 hasToken = runCatching { c.secrets.get("svc_${s.id}") != null }.getOrDefault(false)
@@ -130,7 +131,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
         webUrl = webUrl.trim(), mac = macBytes?.let(WakeOnLan::formatMac).orEmpty(),
         sshUser = sshUser.trim(), sshPort = sshPortNum ?: 22,
         parentId = parentId.takeIf { type.category != Category.COMPUTER },
-        alert = alert, specs = specs.trim(),
+        alert = alert, specs = specs.trim(), altHost = altHost.trim(),
         connector = connector?.name.orEmpty(), connectorUrl = connectorUrl.trim(), termUser = termUser.trim(), actions = actions,
     )
 
@@ -190,6 +191,12 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
             OutlinedTextField(
                 value = host, onValueChange = { host = it.trim() }, label = { Text("IP address or hostname") },
                 placeholder = { Text("192.168.1.10") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            )
+            OutlinedTextField(
+                value = altHost, onValueChange = { altHost = it.trim() }, label = { Text("Address away from home (optional)") },
+                supportingText = { Text("Used when the address above does not answer, e.g. the WireGuard IP") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             )
             OutlinedTextField(
@@ -268,16 +275,19 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
             connector?.let { k ->
                 OutlinedTextField(
                     value = connectorUrl, onValueChange = { connectorUrl = it.trim() }, label = { Text("Service address (optional)") },
-                    placeholder = { Text(if (k == Connector.NUT) "host:${k.defaultPort}" else "http://${host.ifBlank { "host" }}:${k.defaultPort}") },
+                    placeholder = { Text(if (k == Connector.NUT) "host:${k.defaultPort}" else "${if (k.https) "https" else "http"}://${host.ifBlank { "host" }}:${k.defaultPort}") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
                 if (k.needsToken) OutlinedTextField(
                     value = token, onValueChange = { token = it.trim() }, label = { Text(if (hasToken) "Token (saved, type to replace)" else "Token") },
-                    supportingText = { Text(k.tokenHint + ". Use http:// on your LAN, or a valid https certificate.") },
+                    supportingText = { Text(k.tokenHint + ". https remembers the first certificate it sees.") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 )
+                if (connectorUrl.startsWith("https") || (connectorUrl.isBlank() && k.https)) TextButton(
+                    onClick = { app.pulse.homelab.net.TlsPins.forget(connectorUrl.ifBlank { "https://${host.trim()}:${k.defaultPort}" }) },
+                ) { Text("Forget remembered certificate") }
             }
 
             }

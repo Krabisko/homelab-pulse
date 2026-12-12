@@ -122,6 +122,7 @@ fun AlertsScreen(c: AppContainer, state: DashboardState, onEditServer: (Long) ->
                 FilterChip(!resolvedTab, { resolvedTab = false }, { Text("Active ${active.size}") })
                 FilterChip(resolvedTab, { resolvedTab = true }, { Text("Resolved ${resolved.size}") })
             }
+            SilenceRow()
             if (!resolvedTab && active.isEmpty()) Empty("No active alerts", "All your machines are answering.")
             else if (resolvedTab && resolved.isEmpty()) Empty("Nothing resolved yet", "Outages from the last 30 days show here.")
             else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,6 +133,21 @@ fun AlertsScreen(c: AppContainer, state: DashboardState, onEditServer: (Long) ->
                 }
             }
         }
+    }
+}
+
+/** Maintenance window: no alerts for a while. A machine still down when it ends alerts on the next check. */
+@Composable
+private fun SilenceRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var until by remember { mutableStateOf(app.pulse.homelab.CheckWorker.silenceUntil(ctx)) }
+    val on = until > System.currentTimeMillis()
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (on) "Silenced until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(until))}" else "Silence alerts", style = MaterialTheme.typography.labelLarge)
+        listOf(1, 4, 24).forEach { h ->
+            FilterChip(false, { app.pulse.homelab.CheckWorker.silenceFor(ctx, h); until = app.pulse.homelab.CheckWorker.silenceUntil(ctx) }, { Text("${h}h") })
+        }
+        if (on) FilterChip(true, { app.pulse.homelab.CheckWorker.silenceFor(ctx, 0); until = 0 }, { Text("Off") })
     }
 }
 
