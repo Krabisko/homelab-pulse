@@ -84,6 +84,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
     var alert by remember { mutableStateOf(false) }
     val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     var specs by remember { mutableStateOf("") }
+    var termUser by remember { mutableStateOf("") }
     var connector by remember { mutableStateOf<Connector?>(null) }
     var connectorUrl by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") } // blank on edit = keep the saved token
@@ -101,6 +102,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 port = s.checkPort.toString(); webUrl = s.webUrl; webUrlTouched = true
                 mac = s.mac; sshUser = s.sshUser; sshPort = s.sshPort.toString(); parentId = s.parentId
                 alert = s.alert; specs = s.specs
+                termUser = s.termUser
                 connector = Connector.fromName(s.connector); connectorUrl = s.connectorUrl
                 hasToken = c.secrets.get("svc_${s.id}") != null
             }
@@ -125,7 +127,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
         sshUser = sshUser.trim(), sshPort = sshPortNum ?: 22,
         parentId = parentId.takeIf { type.category != Category.COMPUTER },
         alert = alert, specs = specs.trim(),
-        connector = connector?.name.orEmpty(), connectorUrl = connectorUrl.trim(),
+        connector = connector?.name.orEmpty(), connectorUrl = connectorUrl.trim(), termUser = termUser.trim(),
     )
 
     Scaffold(
@@ -218,6 +220,18 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                     if (it && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 })
             }
+
+            Section("Terminal (optional)")
+            OutlinedTextField(
+                value = termUser, onValueChange = { termUser = it.trim() }, label = { Text("Your login user") },
+                supportingText = { Text("Opens an SSH session in Termux (F-Droid or GitHub build) or another SSH app, using your own key there. Pulse stores no password or key for it, and its own keys stay limited to one command.") },
+                isError = termUser.isNotBlank() && !app.pulse.homelab.Terminal.validUser(termUser),
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            if (existing != null) OutlinedButton(
+                onClick = { app.pulse.homelab.Terminal.open(context, draft())?.let { m -> scope.launch { snackbar.showSnackbar(m) } } },
+                enabled = app.pulse.homelab.Terminal.validUser(termUser), modifier = Modifier.fillMaxWidth(),
+            ) { Text("Open terminal") }
 
             Section("Service status (optional)")
             Text(

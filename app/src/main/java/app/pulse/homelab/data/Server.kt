@@ -83,6 +83,8 @@ data class Server(
     @ColumnInfo(defaultValue = "") val connector: String = "",
     /** Service base URL such as http://192.168.1.4:8096; blank means http://host:default port. */
     @ColumnInfo(defaultValue = "") val connectorUrl: String = "",
+    /** Your own login for "Open terminal" (Termux or another SSH app). Pulse keeps no password or key for it. */
+    @ColumnInfo(defaultValue = "") val termUser: String = "",
 ) {
     val canWake get() = mac.isNotBlank()
     val canSuspend get() = canWake && sshUser.isNotBlank()
@@ -112,7 +114,7 @@ interface ServerDao {
     suspend fun delete(server: Server)
 }
 
-@Database(entities = [Server::class, Check::class], version = 5, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)])
+@Database(entities = [Server::class, Check::class], version = 6, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)])
 abstract class AppDb : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun checks(): CheckDao
