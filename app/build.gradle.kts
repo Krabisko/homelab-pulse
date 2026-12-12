@@ -13,8 +13,17 @@ android {
         applicationId = "app.pulse.homelab"
         minSdk = 37
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "1.0.0-beta"
+    }
+
+    // Play upload key: set PULSE_KEYSTORE, PULSE_KEYSTORE_PASSWORD, PULSE_KEY_ALIAS, PULSE_KEY_PASSWORD. Without them the release is debug-signed (sideload).
+    val uploadKeystore = System.getenv("PULSE_KEYSTORE")
+    if (uploadKeystore != null) signingConfigs.create("upload") {
+        storeFile = file(uploadKeystore)
+        storePassword = System.getenv("PULSE_KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("PULSE_KEY_ALIAS")
+        keyPassword = System.getenv("PULSE_KEY_PASSWORD")
     }
 
     buildTypes {
@@ -22,10 +31,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Private sideloaded app: sign release with the debug key unless you add your own.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (uploadKeystore != null) "upload" else "debug")
         }
     }
+    sourceSets.getByName("main").assets.srcDir("../docs/legal")
     buildFeatures { compose = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }

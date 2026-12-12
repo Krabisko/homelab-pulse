@@ -166,6 +166,14 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
                 },
                 shapes = ButtonDefaults.shapes(),
             ) { Text("Send feedback") }
+            Header("Legal")
+            // Texts live in docs/legal and are packaged as assets, so the app and the repo share one copy.
+            listOf("Privacy Policy" to "PRIVACY.md", "Terms of Service" to "TERMS.md", "Open-source notices" to "NOTICES.md")
+                .forEach { (title, file) ->
+                    Problem(title) {
+                        Body(remember(file) { context.assets.open(file).bufferedReader().use { it.readText() } })
+                    }
+                }
             Text(
                 "Homelab Pulse $version",
                 style = MaterialTheme.typography.labelSmall,
