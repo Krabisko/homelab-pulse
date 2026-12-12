@@ -66,6 +66,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -158,6 +160,8 @@ fun DashboardScreen(
     }
 
     val gridState = rememberLazyGridState()
+    val scrolled by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalShowSpecs provides state.settings.showSpecs) {
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -178,11 +182,19 @@ fun DashboardScreen(
             )
         },
         floatingActionButton = {
-            if (rawState.servers.isNotEmpty()) MediumFloatingActionButton(
-                onClick = { editing = !editing },
+            // Nothing above the machines is editable, so in portrait the button only shows once you start scrolling
+            // (landscape has the machines in their own pane, always in view). It grows in by scale: fading a shadowed surface looks jagged.
+            AnimatedVisibility(
+                visible = rawState.servers.isNotEmpty() && (landscape || editing || scrolled),
+                enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),
+                exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()),
                 // Portrait: the floating pill sits at the bottom, so the button rides above it.
-                modifier = Modifier.padding(bottom = if (landscape) 0.dp else 72.dp).entrance(6, entering),
-            ) { Icon(painterResource(if (editing) R.drawable.ic_check_circle_fill else R.drawable.ic_edit), contentDescription = if (editing) "Done editing" else "Edit machines") }
+                modifier = Modifier.padding(bottom = if (landscape) 0.dp else 72.dp),
+            ) {
+                MediumFloatingActionButton(onClick = { editing = !editing }) {
+                    Icon(painterResource(if (editing) R.drawable.ic_check_circle_fill else R.drawable.ic_edit), contentDescription = if (editing) "Done editing" else "Edit machines")
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -242,7 +254,7 @@ fun DashboardScreen(
                                     run {
                                         ServerTile(
                                             server = srv, reach = state.results[srv.id], metrics = state.metrics[srv.id], service = state.services[srv.id],
-                                            onOpen = { open(srv) }, editing = editing,
+                                            onOpen = { open(srv) }, onEdit = { onEditServer(srv.id) }, editing = editing,
                                             mover = mover?.invoke(srv, list),
                                             modifier = Modifier.entrance(ord, entering),
                                         )
@@ -257,7 +269,7 @@ fun DashboardScreen(
                                 item(key = "host-${node.host.id}", span = { GridItemSpan(maxLineSpan) }) {
                                     run {
                                         HostCard(
-                                            node = node, state = state, onOpen = open, editing = editing,
+                                            node = node, state = state, onOpen = open, onEdit = onEditServer, editing = editing,
                                             hostMover = mover?.invoke(node.host, tree.map { it.host }),
                                             childMover = mover?.let { m -> { child -> m(child, node.children) } },
                                             modifier = Modifier.entrance(ord, entering),
@@ -272,6 +284,8 @@ fun DashboardScreen(
         }
     }
 
+    } // LocalShowSpecs
+
     confirmSuspend?.let { pc ->
         AlertDialog(
             onDismissRequest = { confirmSuspend = null },
@@ -285,6 +299,9 @@ fun DashboardScreen(
         )
     }
 }
+
+/** Whether cards show the hardware line (Settings → Dashboard). */
+private val LocalShowSpecs = androidx.compose.runtime.compositionLocalOf { true }
 
 /** Health ring, totals and services. Reads the clock itself so only this block redraws each second. */
 @Composable
@@ -439,7 +456,7 @@ private fun PcCard(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
         modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
-            .editable(editing, shape).then(if (editing) Modifier.clip(shape).clickable(onClick = onEdit) else Modifier),
+            .editable(editing, shape).pressable(shape, { if (editing) onEdit() }, onEdit),
     ) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -457,7 +474,7 @@ private fun PcCard(
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    if (server.specs.isNotBlank()) Text(
+                    if (LocalShowSpecs.current && server.specs.isNotBlank()) Text(
                         server.specs, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     MetricsLine(metrics.takeIf { up })
@@ -536,7 +553,10 @@ private fun ArrangeButtons(mover: Mover, name: String, horizontal: Boolean) {
     }
 }
 
-private fun Modifier.pressable(shape: Shape, onClick: () -> Unit) = clip(shape).clickable(onClick = onClick)
+/** Tap opens; hold edits. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.pressable(shape: Shape, onClick: () -> Unit, onEdit: () -> Unit) =
+    clip(shape).combinedClickable(onClick = onClick, onLongClick = onEdit, onLongClickLabel = "Edit")
 
 @Composable
 private fun ServerTile(
@@ -545,6 +565,7 @@ private fun ServerTile(
     metrics: Metrics?,
     service: String?,
     onOpen: () -> Unit,
+    onEdit: () -> Unit,
     editing: Boolean,
     mover: Mover?,
     modifier: Modifier = Modifier,
@@ -554,7 +575,7 @@ private fun ServerTile(
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = modifier.fillMaxWidth().editable(editing, shape).pressable(shape, onOpen)
+        modifier = modifier.fillMaxWidth().editable(editing, shape).pressable(shape, onOpen, onEdit)
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -576,7 +597,7 @@ private fun ServerTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (server.specs.isNotBlank()) Text(
+            if (LocalShowSpecs.current && server.specs.isNotBlank()) Text(
                 server.specs, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -592,6 +613,7 @@ private fun HostCard(
     node: HostNode,
     state: DashboardState,
     onOpen: (Server) -> Unit,
+    onEdit: (Long) -> Unit,
     editing: Boolean,
     hostMover: Mover?,
     childMover: ((Server) -> Mover)?,
@@ -608,7 +630,7 @@ private fun HostCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.pressable(shape) { onOpen(host) }.padding(16.dp),
+            modifier = Modifier.pressable(shape, { onOpen(host) }, { onEdit(host.id) }).padding(16.dp),
         ) {
             MachineBadge(
                 host, reach is Reach.Up, 48,
@@ -626,7 +648,7 @@ private fun HostCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
-                if (host.specs.isNotBlank()) Text(
+                if (LocalShowSpecs.current && host.specs.isNotBlank()) Text(
                     host.specs, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -644,7 +666,7 @@ private fun HostCard(
                     val rowShape = RoundedCornerShape(16.dp)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().editable(editing, rowShape).pressable(rowShape) { onOpen(child) }
+                        modifier = Modifier.fillMaxWidth().editable(editing, rowShape).pressable(rowShape, { onOpen(child) }, { onEdit(child.id) })
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Icon(painterResource(child.type.icon), contentDescription = null, Modifier.size(20.dp))

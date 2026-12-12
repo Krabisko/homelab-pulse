@@ -46,6 +46,8 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.AUTO,
     /** Deep black backgrounds in dark mode, for OLED screens. */
     val oled: Boolean = false,
+    /** Hardware summary line on the dashboard cards. */
+    val showSpecs: Boolean = true,
 ) {
     val relayConfigured get() = relayHost.isNotBlank() && relaySshUser.isNotBlank()
 }
@@ -68,6 +70,7 @@ private object K {
     val appLock = booleanPreferencesKey("app_lock")
     val themeMode = stringPreferencesKey("theme_mode")
     val oled = booleanPreferencesKey("oled")
+    val showSpecs = booleanPreferencesKey("show_specs")
 }
 
 /** Last check result per server, kept so the widget can draw without running checks itself. */
@@ -118,6 +121,7 @@ class SettingsRepository(private val context: Context) {
             p[K.appLock] = s.appLock
             p[K.themeMode] = s.themeMode.name
             p[K.oled] = s.oled
+            p[K.showSpecs] = s.showSpecs
         }
     }
 
@@ -139,6 +143,7 @@ class SettingsRepository(private val context: Context) {
             appLock = this[K.appLock] ?: d.appLock,
             themeMode = this[K.themeMode]?.let { n -> ThemeMode.entries.firstOrNull { it.name == n } } ?: d.themeMode,
             oled = this[K.oled] ?: d.oled,
+            showSpecs = this[K.showSpecs] ?: d.showSpecs,
         )
     }
 }

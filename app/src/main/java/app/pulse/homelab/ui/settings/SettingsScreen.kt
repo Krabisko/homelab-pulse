@@ -195,6 +195,13 @@ fun SettingsScreen(
                 update { copy(title = it.take(30)) }
             }
             Segmented(DashboardLayout.entries, cur.layout, { it.label }) { update { copy(layout = it) } }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show hardware line", style = MaterialTheme.typography.bodyLarge)
+                    Hint("The CPU, threads and disk summary under each machine's name.")
+                }
+                Switch(checked = cur.showSpecs, onCheckedChange = { update { copy(showSpecs = it) } })
+            }
             Hint(
                 when (cur.layout) {
                     DashboardLayout.TILES -> "Servers, VMs and network gear in separate groups of tiles."

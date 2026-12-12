@@ -75,9 +75,13 @@ fun StatGrid(state: DashboardState, modifier: Modifier = Modifier) {
             val used = m.sumOf { it.memUsedKb }; val tot = m.sumOf { it.memTotalKb }
             add("Memory" to "${Metrics.gb(used)} / ${Metrics.gb(tot)} GB")
             m.mapNotNull { it.tempC }.maxOrNull()?.let { add("Hottest" to "$it °C") }
-            add("Network" to "↓${Metrics.rate(m.sumOf { it.rxBps })} ↑${Metrics.rate(m.sumOf { it.txBps })}")
         }
+        // Response sits before the network pair, so Download and Upload share the last row.
         if (latencies.isNotEmpty()) add("Response" to "${latencies.average().roundToInt()} ms avg")
+        if (m.isNotEmpty()) {
+            add("Download" to Metrics.rate(m.sumOf { it.rxBps }))
+            add("Upload" to Metrics.rate(m.sumOf { it.txBps }))
+        }
     }
     if (stats.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
