@@ -404,6 +404,9 @@ private fun PcCard(
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (server.specs.isNotBlank()) Text(
+                        server.specs, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                     MetricsLine(metrics.takeIf { up })
                 }
                 if (mover != null) {
@@ -525,6 +528,10 @@ private fun ServerTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (server.specs.isNotBlank()) Text(
+                server.specs, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             MetricsLine(metrics.takeIf { reach is Reach.Up }, short = true)
         }
     }
@@ -568,6 +575,10 @@ private fun HostCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                )
+                if (host.specs.isNotBlank()) Text(
+                    host.specs, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 MetricsLine(state.metrics[host.id].takeIf { reach is Reach.Up })
             }

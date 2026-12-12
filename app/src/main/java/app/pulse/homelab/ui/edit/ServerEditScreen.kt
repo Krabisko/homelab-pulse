@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -75,6 +76,8 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
     var sshUser by remember { mutableStateOf("pulsesleep") }
     var sshPort by remember { mutableStateOf("22") }
     var parentId by remember { mutableStateOf<Long?>(null) }
+    var alert by remember { mutableStateOf(false) }
+    var specs by remember { mutableStateOf("") }
     // Keep suggesting a web URL until the user types their own.
     var webUrlTouched by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -87,6 +90,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
                 existing = s; name = s.name; host = s.host; type = s.type
                 port = s.checkPort.toString(); webUrl = s.webUrl; webUrlTouched = true
                 mac = s.mac; sshUser = s.sshUser; sshPort = s.sshPort.toString(); parentId = s.parentId
+                alert = s.alert; specs = s.specs
             }
             loaded = true
         }
@@ -108,6 +112,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
         webUrl = webUrl.trim(), mac = macBytes?.let(WakeOnLan::formatMac).orEmpty(),
         sshUser = sshUser.trim(), sshPort = sshPortNum ?: 22,
         parentId = parentId.takeIf { type.category != Category.COMPUTER },
+        alert = alert, specs = specs.trim(),
     )
 
     Scaffold(
@@ -175,6 +180,23 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
+
+            OutlinedTextField(
+                value = specs, onValueChange = { specs = it }, label = { Text("Specs (optional)") },
+                placeholder = { Text("Ryzen 5 5600 · 32 GB · 1 TB NVMe") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Alert me when it's down", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Notifies after 2 failed checks in a row, only when your phone has a network path (home Wi-Fi or VPN).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(checked = alert, onCheckedChange = { alert = it })
+            }
 
             val hosts = others.filter { it.type.category != Category.COMPUTER }
             AnimatedVisibility(type.category != Category.COMPUTER && hosts.isNotEmpty()) {

@@ -10,6 +10,8 @@ data class Metrics(
     val tempC: Int?,
     val rxBps: Long,
     val txBps: Long,
+    /** Hardware summary from line 2 of the script, e.g. `Ryzen 5 5600 · 12 threads · 931 GB disk`; null from older scripts. */
+    val specs: String? = null,
 ) {
     /** `CPU 12% · RAM 9.1/62 GB · 54 °C · ↓1.2 MB/s ↑80 kB/s`; each value is kept whole when the line wraps. */
     fun line(): String = listOfNotNull(
@@ -39,12 +41,13 @@ data class Metrics(
                 tempC = kv["temp"]?.toIntOrNull(),
                 rxBps = kv["rx"]?.toLongOrNull() ?: return null,
                 txBps = kv["tx"]?.toLongOrNull() ?: return null,
+                specs = text.trim().lines().getOrNull(1)?.removePrefix("specs=")?.trim()?.takeIf { it.isNotEmpty() },
             )
         }
 
         private const val NBSP = '\u00A0'
 
-        private fun gb(kb: Long): String {
+        fun gb(kb: Long): String {
             val g = kb / 1024.0 / 1024.0
             return if (g < 10) "%.1f".format(g) else g.roundToInt().toString()
         }

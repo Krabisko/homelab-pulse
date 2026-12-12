@@ -47,6 +47,7 @@ import app.pulse.homelab.container
 import app.pulse.homelab.data.StatusSnapshot
 import app.pulse.homelab.ui.MainActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 class StatusWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -56,6 +57,8 @@ class StatusWidgetReceiver : GlanceAppWidgetReceiver() {
 class StatusWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val c = context.container
+        // Fresh widget: nothing has polled yet, so fill it once instead of showing an empty list.
+        if (c.settings.lastStatus.first().checkedAtMillis == 0L) runCatching { c.status.checkAll() }
         provideContent {
             val snap by c.settings.lastStatus.collectAsState(StatusSnapshot())
             val title by c.settings.settings.collectAsState(null)
@@ -144,7 +147,7 @@ private fun ago(t: Long): String {
 
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        context.container.status.checkAll()
+        runCatching { context.container.status.checkAll() }
     }
 }
 
@@ -152,12 +155,14 @@ class PcAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val c = context.container
         val server = parameters[ID]?.let { c.db.servers().get(it) } ?: return
-        val result = when (parameters[KIND]) {
-            "suspend" -> c.pc.suspend(server, waitForSleep = false)
-            else -> c.pc.wake(server)
-        }
-        withContext(Dispatchers.Main) { Toast.makeText(context, result.message, Toast.LENGTH_LONG).show() }
-        c.status.checkAll()
+        val msg = runCatching {
+            when (parameters[KIND]) {
+                "suspend" -> c.pc.suspend(server, waitForSleep = false)
+                else -> c.pc.wake(server)
+            }.message
+        }.getOrElse { it.message ?: "Failed" }
+        withContext(Dispatchers.Main) { Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+        runCatching { c.status.checkAll() }
     }
 
     companion object {

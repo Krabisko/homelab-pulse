@@ -14,14 +14,14 @@ import kotlinx.coroutines.flow.Flow
 
 /** Dashboard section a machine type belongs to. */
 enum class Category(val label: String) {
-    COMPUTER("Computers"), SERVER("Servers"), VIRTUAL("VMs and containers"), NETWORK("Network"),
+    COMPUTER("Computers"), NODE("Nodes"), SERVER("Servers"), VIRTUAL("VMs and containers"), NETWORK("Network"),
 }
 
 // Names are stored in the database: rename labels freely, never the constants.
 enum class ServerType(val label: String, val defaultPort: Int, val defaultScheme: String, val category: Category) {
     DESKTOP("Desktop", 22, "", Category.COMPUTER),
     LAPTOP("Laptop", 22, "", Category.COMPUTER),
-    PROXMOX("Proxmox", 8006, "https", Category.SERVER),
+    PROXMOX("Proxmox", 8006, "https", Category.NODE),
     TRUENAS("TrueNAS", 443, "https", Category.SERVER),
     RASPBERRY_PI("Raspberry Pi", 22, "", Category.SERVER),
     HOME_ASSISTANT("Home Assistant", 8123, "http", Category.SERVER),
@@ -59,6 +59,10 @@ data class Server(
     @ColumnInfo(defaultValue = "22") val sshPort: Int = 22,
     /** The host this machine runs on (a VM under Proxmox); null for none. Only one level is shown. */
     val parentId: Long? = null,
+    /** Notify when this machine stays down (needs a working network path, see CheckWorker). */
+    @ColumnInfo(defaultValue = "0") val alert: Boolean = false,
+    /** Free text shown on the card, e.g. "Ryzen 5 5600 · 32 GB · 1 TB NVMe". */
+    @ColumnInfo(defaultValue = "") val specs: String = "",
 ) {
     val canWake get() = mac.isNotBlank()
     val canSuspend get() = canWake && sshUser.isNotBlank()
@@ -85,7 +89,7 @@ interface ServerDao {
     suspend fun delete(server: Server)
 }
 
-@Database(entities = [Server::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [Server::class], version = 3, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 abstract class AppDb : RoomDatabase() {
     abstract fun servers(): ServerDao
 }

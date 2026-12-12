@@ -16,7 +16,7 @@ class GroupingTest {
     @Test fun categoriesSkipComputersAndKeepOrder() {
         val list = listOf(s(1, ServerType.OPNSENSE), s(2, ServerType.DESKTOP), s(3, ServerType.PROXMOX),
             s(4, ServerType.OTHER, mac = "AA:BB:CC:DD:EE:FF"))
-        assertEquals(listOf(Category.SERVER to listOf(3L), Category.NETWORK to listOf(1L)),
+        assertEquals(listOf(Category.NODE to listOf(3L), Category.NETWORK to listOf(1L)),
             byCategory(list).map { (c, l) -> c to l.map { it.id } })
     }
 

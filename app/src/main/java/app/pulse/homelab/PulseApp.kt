@@ -19,6 +19,7 @@ class PulseApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        CheckWorker.schedule(this)
     }
 }
 

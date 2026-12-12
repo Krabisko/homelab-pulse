@@ -66,6 +66,7 @@ class SetupScriptsTest {
         assertNotNull(out, m)
         m!!
         assertTrue(m.memTotalKb > 0 && m.cpuPct in 0.0..100.0)
+        assertTrue(out, m.specs?.contains("threads") == true)
     }
 
     @Test fun metricsParseAndFormat() {

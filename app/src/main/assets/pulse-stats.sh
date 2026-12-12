@@ -28,3 +28,10 @@ if [ -z "$temp" ]; then
     done
 fi
 echo "cpu=$cpu $mem${temp:+ temp=$temp} rx=$rx tx=$tx"
+# Line 2 (static hardware summary, read by newer apps; older ones read line 1 only).
+model=$(sed -n 's/^model name[^:]*: *//p;s/^Model[^:]*: *//p' /proc/cpuinfo | head -n 1)
+[ -z "$model" ] && model=$(tr -d '\0' </proc/device-tree/model 2>/dev/null)
+model=$(echo "$model" | sed 's/([RrMmTt]*)//g; s/ CPU//; s/ @.*//; s/  */ /g; s/ *$//')
+threads=$(grep -c '^processor' /proc/cpuinfo)
+disk=$(df -BG / 2>/dev/null | awk 'NR==2 {gsub("G", "", $2); print $2}')
+echo "specs=${model:-CPU} · ${threads} threads${disk:+ · ${disk} GB disk}"

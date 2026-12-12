@@ -36,6 +36,10 @@ class StatusChecker(
         val results = servers.map { srv -> async { srv to Reachability.check(srv.host, srv.checkPort) } }.awaitAll()
         val metrics = results.filter { (srv, r) -> r is Reach.Up && srv.sshUser.isNotBlank() }
             .map { (srv, _) -> async { stats(srv)?.let { srv.id to it } } }.awaitAll().filterNotNull().toMap()
+        // shortcut: fills blank specs only; clear the field in the editor to fetch again.
+        servers.filter { it.specs.isBlank() }.forEach { srv ->
+            metrics[srv.id]?.specs?.let { dao.upsert(srv.copy(specs = "$it · ${Metrics.gb(metrics[srv.id]!!.memTotalKb)} GB RAM")) }
+        }
         val now = System.currentTimeMillis()
         settings.saveStatus(snapshot(results, now))
         runCatching { StatusWidget().updateAll(context) }
