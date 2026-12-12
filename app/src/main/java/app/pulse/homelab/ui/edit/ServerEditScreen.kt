@@ -224,7 +224,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
             Section("Terminal (optional)")
             OutlinedTextField(
                 value = termUser, onValueChange = { termUser = it.trim() }, label = { Text("Your login user") },
-                supportingText = { Text("Opens an SSH session in Termux (F-Droid or GitHub build) or another SSH app, using your own key there. Pulse stores no password or key for it, and its own keys stay limited to one command.") },
+                supportingText = { Text("Opens an SSH session in Termux or another SSH app, using your own key there (with the Play build of Termux the command is copied for you to paste). Pulse stores no password or key for it, and its own keys stay limited to one command.") },
                 isError = termUser.isNotBlank() && !app.pulse.homelab.Terminal.validUser(termUser),
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )

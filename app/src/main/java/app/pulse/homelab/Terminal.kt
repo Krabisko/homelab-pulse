@@ -1,6 +1,8 @@
 package app.pulse.homelab
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,30 +16,37 @@ import app.pulse.homelab.data.Server
 object Terminal {
     private val USER = Regex("^[A-Za-z0-9_][A-Za-z0-9._-]{0,31}$")
     private const val TERMUX = "com.termux"
+    private const val RUN_COMMAND = "com.termux.permission.RUN_COMMAND"
 
     /** A leading "-" would be read by ssh as an option, so the user name is checked. */
     fun validUser(s: String) = USER.matches(s)
 
-    /** Returns a message to show when nothing could be opened, or null when a terminal app took over. */
+    /**
+     * Opens a session as far as the phone allows and returns a message for the user, or null when
+     * a terminal app took over. Order: Termux one-tap (needs its F-Droid or GitHub build), any app that
+     * opens ssh:// links, then Termux with the command copied to paste (works with the Play build).
+     */
     fun open(context: Context, s: Server): String? {
         if (!validUser(s.termUser)) return "Set a valid terminal user first"
-        val target = "${s.termUser}@${s.host}"
-        if (installed(context, TERMUX)) {
-            val denied = context.checkSelfPermission("com.termux.permission.RUN_COMMAND") != PackageManager.PERMISSION_GRANTED
-            if (!denied) {
-                val i = Intent("com.termux.RUN_COMMAND").setClassName(TERMUX, "com.termux.app.RunCommandService")
-                    .putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/ssh")
-                    .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-p", s.sshPort.toString(), target))
-                    .putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
-                    .putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
-                val ok = runCatching { context.startService(i) }.isSuccess
-                if (ok) return null
-            }
-            // fall through to ssh:// if another SSH app exists, else explain Termux's two switches
-            if (!viaLink(context, s)) return "In Termux set allow-external-apps = true in ~/.termux/termux.properties, and allow \"Run commands in Termux environment\" for Pulse in Android's app permissions."
-            return null
+        val command = "ssh -p ${s.sshPort} ${s.termUser}@${s.host}"
+        val termux = installed(context, TERMUX)
+        val declared = runCatching { context.packageManager.getPermissionInfo(RUN_COMMAND, 0) }.isSuccess
+        val granted = context.checkSelfPermission(RUN_COMMAND) == PackageManager.PERMISSION_GRANTED
+        if (termux && declared && granted) {
+            val i = Intent("com.termux.RUN_COMMAND").setClassName(TERMUX, "com.termux.app.RunCommandService")
+                .putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/ssh")
+                .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-p", s.sshPort.toString(), "${s.termUser}@${s.host}"))
+                .putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+                .putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
+            if (runCatching { context.startService(i) }.isSuccess) return null
         }
-        return if (viaLink(context, s)) null else "Install Termux (F-Droid or GitHub build) or an SSH app such as ConnectBot."
+        if (viaLink(context, s)) return null
+        if (termux) {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ssh", command))
+            context.packageManager.getLaunchIntentForPackage(TERMUX)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            return "Command copied: paste it in Termux." + if (declared) " For one tap, set allow-external-apps = true in ~/.termux/termux.properties and allow \"Run commands in Termux environment\" for Pulse." else ""
+        }
+        return "Install Termux or an SSH app such as ConnectBot."
     }
 
     private fun viaLink(context: Context, s: Server): Boolean = try {
