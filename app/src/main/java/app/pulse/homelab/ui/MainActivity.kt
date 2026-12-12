@@ -17,17 +17,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.pulse.homelab.container
-import app.pulse.homelab.ui.dashboard.DashboardScreen
 import app.pulse.homelab.ui.dashboard.DashboardViewModel
 import app.pulse.homelab.ui.edit.ServerEditScreen
 import app.pulse.homelab.ui.help.HelpScreen
-import app.pulse.homelab.ui.settings.SettingsScreen
 import app.pulse.homelab.ui.actions.ActionsScreen
 import app.pulse.homelab.ui.discover.DiscoverScreen
 import app.pulse.homelab.ui.edit.Prefill
 import app.pulse.homelab.ui.history.HistoryScreen
 import app.pulse.homelab.net.Found
 import app.pulse.homelab.data.ServerType
+import app.pulse.homelab.ui.settings.SettingsPage
+import app.pulse.homelab.ui.settings.SettingsScreen
 import app.pulse.homelab.ui.theme.PulseTheme
 
 /**
@@ -52,13 +52,13 @@ class MainActivity : ComponentActivity() {
                 var granted by remember { mutableStateOf(hasLocalNetwork()) }
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
                 LaunchedEffect(Unit) { if (!granted) ask.launch(LOCAL_NETWORK) }
-                DashboardScreen(
+                MainScreen(
+                    c = c,
                     vm = viewModel { DashboardViewModel(c) },
                     needsLocalNetwork = !granted,
                     onGrantLocalNetwork = { ask.launch(LOCAL_NETWORK) },
                     onAddServer = { startActivity(EditActivity.intent(this, null)) },
                     onEditServer = { startActivity(EditActivity.intent(this, it)) },
-                    onOpenSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
                     onOpenHelp = { startActivity(Intent(this, HelpActivity::class.java)) },
                 )
             } }
@@ -72,11 +72,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-class SettingsActivity : ComponentActivity() {
+class SettingsPageActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PulseTheme { AppLock(container) { SettingsScreen(container, onBack = ::finish) } } }
+        val page = SettingsPage.valueOf(intent.getStringExtra(PAGE) ?: SettingsPage.DASHBOARD.name)
+        setContent {
+            PulseTheme { AppLock(container) { SettingsScreen(container, onOpenHelp = {}, page = page, onBack = ::finish) } }
+        }
+    }
+
+    companion object {
+        private const val PAGE = "page"
+        fun intent(from: android.content.Context, page: SettingsPage) =
+            Intent(from, SettingsPageActivity::class.java).putExtra(PAGE, page.name)
     }
 }
 

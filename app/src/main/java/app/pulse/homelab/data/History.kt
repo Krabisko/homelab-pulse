@@ -20,6 +20,9 @@ interface CheckDao {
     @Query("SELECT * FROM checks WHERE serverId = :serverId AND at >= :since ORDER BY at")
     suspend fun since(serverId: Long, since: Long): List<Check>
 
+    @Query("SELECT * FROM checks WHERE at >= :since ORDER BY at")
+    suspend fun all(since: Long): List<Check>
+
     @Query("SELECT * FROM checks WHERE serverId = :serverId ORDER BY at DESC LIMIT 1")
     suspend fun last(serverId: Long): Check?
 

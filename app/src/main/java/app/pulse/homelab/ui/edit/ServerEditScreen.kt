@@ -29,6 +29,8 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -94,6 +96,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
     var webUrlTouched by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(serverId) {
         others = dao.getAll().filter { it.id != serverId }
@@ -158,6 +161,10 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            PrimaryTabRow(selectedTabIndex = tab) {
+                listOf("General", "Monitoring", "Control").forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+            }
+            if (tab == 0) {
             Section("Type")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ServerType.entries.forEach { t ->
@@ -206,6 +213,31 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 placeholder = { Text("Ryzen 5 5600 · 32 GB · 1 TB NVMe") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
+            val hosts = others.filter { it.type.category != Category.COMPUTER }
+            AnimatedVisibility(type.category != Category.COMPUTER && hosts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Section("Runs on")
+                    Text(
+                        "Shown under that host in the Host tree layout.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = parentId == null, onClick = { parentId = null }, label = { Text("Nothing") })
+                        hosts.forEach { h ->
+                            FilterChip(
+                                selected = parentId == h.id,
+                                onClick = { parentId = h.id },
+                                label = { Text(h.name) },
+                                leadingIcon = { Icon(painterResource(h.type.icon), null, Modifier.size(18.dp)) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            }
+            if (tab == 1) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Alert me when it's down", style = MaterialTheme.typography.bodyLarge)
@@ -221,29 +253,6 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                     if (it && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 })
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("One-tap actions", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Shows an Actions button that runs commands you defined on the machine, such as restarting a service. Needs the Actions setup script from Setup and help, and the SSH user below.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                androidx.compose.material3.Switch(checked = actions, onCheckedChange = { actions = it })
-            }
-
-            Section("Terminal (optional)")
-            OutlinedTextField(
-                value = termUser, onValueChange = { termUser = it.trim() }, label = { Text("Your login user") },
-                supportingText = { Text("Opens an SSH session in Termux or another SSH app, using your own key there (with the Play build of Termux the command is copied for you to paste). Pulse stores no password or key for it, and its own keys stay limited to one command.") },
-                isError = termUser.isNotBlank() && !app.pulse.homelab.Terminal.validUser(termUser),
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-            if (existing != null) OutlinedButton(
-                onClick = { app.pulse.homelab.Terminal.open(context, draft())?.let { m -> scope.launch { snackbar.showSnackbar(m) } } },
-                enabled = app.pulse.homelab.Terminal.validUser(termUser), modifier = Modifier.fillMaxWidth(),
-            ) { Text("Open terminal") }
 
             Section("Service status (optional)")
             Text(
@@ -271,29 +280,8 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 )
             }
 
-            val hosts = others.filter { it.type.category != Category.COMPUTER }
-            AnimatedVisibility(type.category != Category.COMPUTER && hosts.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Section("Runs on")
-                    Text(
-                        "Shown under that host in the Host tree layout.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = parentId == null, onClick = { parentId = null }, label = { Text("Nothing") })
-                        hosts.forEach { h ->
-                            FilterChip(
-                                selected = parentId == h.id,
-                                onClick = { parentId = h.id },
-                                label = { Text(h.name) },
-                                leadingIcon = { Icon(painterResource(h.type.icon), null, Modifier.size(18.dp)) },
-                            )
-                        }
-                    }
-                }
             }
-
+            if (tab == 2) {
             Section("Wake, suspend and stats")
             Text(
                 "All optional. A MAC adds Wake. An SSH user set up by the setup script adds stats, and with a MAC also Suspend.",
@@ -346,6 +334,30 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 }
             }
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("One-tap actions", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Shows an Actions button that runs commands you defined on the machine, such as restarting a service. Needs the Actions setup script from Setup and help, and the SSH user below.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(checked = actions, onCheckedChange = { actions = it })
+            }
+
+            Section("Terminal (optional)")
+            OutlinedTextField(
+                value = termUser, onValueChange = { termUser = it.trim() }, label = { Text("Your login user") },
+                supportingText = { Text("Opens an SSH session in Termux or another SSH app, using your own key there (with the Play build of Termux the command is copied for you to paste). Pulse stores no password or key for it, and its own keys stay limited to one command.") },
+                isError = termUser.isNotBlank() && !app.pulse.homelab.Terminal.validUser(termUser),
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            if (existing != null) OutlinedButton(
+                onClick = { app.pulse.homelab.Terminal.open(context, draft())?.let { m -> scope.launch { snackbar.showSnackbar(m) } } },
+                enabled = app.pulse.homelab.Terminal.validUser(termUser), modifier = Modifier.fillMaxWidth(),
+            ) { Text("Open terminal") }
+
+            }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {

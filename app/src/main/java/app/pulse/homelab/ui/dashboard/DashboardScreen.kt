@@ -100,8 +100,8 @@ fun DashboardScreen(
     onGrantLocalNetwork: () -> Unit,
     onAddServer: () -> Unit,
     onEditServer: (Long) -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenHelp: () -> Unit,
+    onOpenAlerts: () -> Unit,
 ) {
     val rawState by vm.state.collectAsStateWithLifecycle()
     var searching by remember { mutableStateOf(false) }
@@ -128,15 +128,6 @@ fun DashboardScreen(
     var entering by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(900); entering = false }
 
-    // Poll only while the screen is visible: no background work at all.
-    LaunchedEffect(lifecycle, state.settings.refreshSeconds) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                vm.refresh()
-                delay(state.settings.refreshSeconds.coerceAtLeast(5) * 1000L)
-            }
-        }
-    }
     LaunchedEffect(Unit) { vm.messages.collect { scope.launch { snackbar.showSnackbar(it.message) } } }
 
     // Ticks the "checked 12 s ago" subtitle.
@@ -164,9 +155,6 @@ fun DashboardScreen(
                     }
                     IconButton(onClick = onOpenHelp) {
                         Icon(painterResource(R.drawable.ic_help), contentDescription = "Setup and help")
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -212,6 +200,12 @@ fun DashboardScreen(
                     return@LazyColumn
                 }
 
+                if (query.isBlank()) {
+                    val o = order; order += 3
+                    item(key = "hero") { SummaryHero(state, subtitle(state, now), onOpenAlerts, Modifier.animateItem().entrance(o, entering)) }
+                    if (state.metrics.isNotEmpty() || state.results.isNotEmpty()) item(key = "stats") { StatGrid(state, Modifier.animateItem().entrance(o + 1, entering)) }
+                    if (state.services.isNotEmpty()) item(key = "svc") { ServicesCard(state, Modifier.animateItem().entrance(o + 2, entering)) }
+                }
                 header("Computers", order++, entering)
                 if (state.computers.isEmpty()) {
                     item(key = "pc-setup") { NoComputers(onOpenHelp, Modifier.animateItem().entrance(order, entering)) }

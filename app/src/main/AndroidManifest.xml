@@ -38,7 +38,7 @@
         </activity>
 
         <!-- One activity per screen so Android draws the back gesture itself, as in system Settings -->
-        <activity android:name=".ui.SettingsActivity" android:exported="false" />
+        <activity android:name=".ui.SettingsPageActivity" android:exported="false" />
         <activity android:name=".ui.HelpActivity" android:exported="false" />
         <activity android:name=".ui.EditActivity" android:exported="false" />
         <activity android:name=".ui.HistoryActivity" android:exported="false" />

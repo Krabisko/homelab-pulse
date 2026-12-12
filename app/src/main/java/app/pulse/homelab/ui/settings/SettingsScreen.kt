@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.glance.appwidget.updateAll
 import androidx.compose.ui.res.painterResource
@@ -67,7 +68,10 @@ import app.pulse.homelab.widget.StatusWidget
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
+fun SettingsScreen(
+    c: AppContainer, onOpenHelp: () -> Unit,
+    page: SettingsPage = SettingsPage.HOME, onOpenPage: (SettingsPage) -> Unit = {}, onBack: () -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -78,7 +82,9 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
         s = c.settings.current()
         wakeable = c.db.servers().getAll().filter { it.canWake }
     }
-    val cur = s
+    // Home only shows summaries, so it follows the saved settings; a group page edits its own copy.
+    val live by c.settings.settings.collectAsStateWithLifecycle(null)
+    val cur = if (page == SettingsPage.HOME) live else s
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val msg = runCatching {
@@ -100,15 +106,15 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
     // The NIC is written into the relay script, so it must be a plain interface name.
     val nicValid = cur == null || SetupScripts.validNic(cur.relayNic)
 
-    fun save(back: Boolean) = scope.launch {
+    fun save(back: Boolean, quiet: Boolean = false) = scope.launch {
         cur?.let { c.settings.save(it.copy(title = it.title.trim().ifBlank { "Homelab" })) }
         runCatching { StatusWidget().updateAll(context) } // the widget shows the title
-        if (back) onBack() else snackbar.showSnackbar("Saved")
+        if (!quiet) snackbar.showSnackbar("Saved")
     }
 
     // Leaving by the back gesture saves too, like system settings (the arrow already did).
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
-        val toSave = s
+        val toSave = s.takeIf { page != SettingsPage.HOME }
         if (toSave != null && SetupScripts.validNic(toSave.relayNic)) {
             c.appScope.launch { // outlives the closing screen, so the save finishes
                 c.settings.save(toSave.copy(title = toSave.title.trim().ifBlank { "Homelab" }))
@@ -143,11 +149,9 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text(page.title) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), "Back")
-                    }
+                    if (page != SettingsPage.HOME) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") }
                 },
             )
         },
@@ -160,7 +164,15 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Section("Dashboard")
+            when (page) {
+                SettingsPage.HOME -> {
+                    GroupRow(R.drawable.ic_dashboard, "Dashboard", "Title, layout and refresh: ${cur.layout.label}, every ${cur.refreshSeconds} s") { onOpenPage(SettingsPage.DASHBOARD) }
+                    GroupRow(R.drawable.ic_power_settings_new, "Wake and relay", "Method, relay and Quick Settings tile: ${cur.wakeMethod.label}") { onOpenPage(SettingsPage.WAKE) }
+                    GroupRow(R.drawable.ic_shield, "Security", "App lock: ${if (cur.appLock) "on" else "off"}") { onOpenPage(SettingsPage.SECURITY) }
+                    GroupRow(R.drawable.ic_share, "Backup and restore", "Export or import machines and settings") { onOpenPage(SettingsPage.BACKUP) }
+                    GroupRow(R.drawable.ic_help, "Setup and help", "Scripts for your machines, troubleshooting", onOpenHelp)
+                }
+                SettingsPage.DASHBOARD -> {
             Field("Title", cur.title, help = "Shown on the dashboard and the widget") {
                 update { copy(title = it.take(30)) }
             }
@@ -175,6 +187,8 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 update { copy(refreshSeconds = it.coerceIn(5, 3600)) }
             }
 
+                }
+                SettingsPage.WAKE -> {
             Section("Wake method")
             Segmented(WakeMethod.entries, cur.wakeMethod, { it.label.substringBefore(" ").replace("Via", "Relay") }) {
                 update { copy(wakeMethod = it) }
@@ -232,7 +246,8 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 }
             }
 
-            Section("Security")
+                }
+                SettingsPage.SECURITY -> {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Lock the app", style = MaterialTheme.typography.bodyLarge)
@@ -241,21 +256,38 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 Switch(checked = cur.appLock, onCheckedChange = { update { copy(appLock = it) } })
             }
 
-            Section("Backup")
+                }
+                SettingsPage.BACKUP -> {
             Hint("Machines and settings as a JSON file. SSH keys and pinned host keys stay on this phone, so after a restore on a new phone, re-run the setup scripts.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { exportFile.launch("homelab-pulse-backup.json") }, modifier = Modifier.weight(1f)) { Text("Export") }
                 OutlinedButton(onClick = { importFile.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.weight(1f)) { Text("Import") }
             }
 
-            Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = { save(back = false) },
-                enabled = nicValid,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) { Text("Save") }
+                }
+            }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+enum class SettingsPage(val title: String) {
+    HOME("Settings"), DASHBOARD("Dashboard"), WAKE("Wake and relay"), SECURITY("Security"), BACKUP("Backup and restore"),
+}
+
+@Composable
+private fun GroupRow(icon: Int, title: String, summary: String, onClick: () -> Unit) {
+    androidx.compose.material3.Card(
+        onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(painterResource(R.drawable.ic_chevron_right), null)
         }
     }
 }
