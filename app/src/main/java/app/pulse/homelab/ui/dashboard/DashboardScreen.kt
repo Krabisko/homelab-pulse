@@ -103,7 +103,11 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit,
     onOpenHelp: () -> Unit,
 ) {
-    val state by vm.state.collectAsStateWithLifecycle()
+    val rawState by vm.state.collectAsStateWithLifecycle()
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    // Search narrows the machines drawn; everything below reads this filtered copy.
+    val state = rawState.takeIf { query.isBlank() } ?: rawState.copy(servers = rawState.servers.filter { it.matches(query) })
     val snackbar = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -152,7 +156,10 @@ fun DashboardScreen(
                 title = { Text(state.settings.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 subtitle = { Text(subtitle(state, now)) },
                 actions = {
-                    if (state.servers.size > 1) {
+                    if (rawState.servers.size > 4) {
+                        TextButton(onClick = { searching = !searching; if (!searching) query = "" }) { Text(if (searching) "Close" else "Search") }
+                    }
+                    if (rawState.servers.size > 1 && query.isBlank()) {
                         TextButton(onClick = { arranging = !arranging }) { Text(if (arranging) "Done" else "Arrange") }
                     }
                     IconButton(onClick = onOpenHelp) {
@@ -190,8 +197,18 @@ fun DashboardScreen(
                 if (needsLocalNetwork) {
                     item(key = "perm") { PermissionCard(onGrantLocalNetwork) }
                 }
-                if (state.servers.isEmpty()) {
+                if (searching) item(key = "search") {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true, label = { Text("Search name, address, type or specs") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (rawState.servers.isEmpty()) {
                     item(key = "empty") { EmptyServers(onAddServer) }
+                    return@LazyColumn
+                }
+                if (state.servers.isEmpty()) {
+                    item(key = "nomatch") { Text("No machine matches \"$query\".") }
                     return@LazyColumn
                 }
 
@@ -688,3 +705,5 @@ private fun EmptyServers(onAdd: () -> Unit) {
     }
 }
 
+
+private fun Server.matches(q: String) = listOf(name, host, type.label, specs).any { it.contains(q.trim(), ignoreCase = true) }

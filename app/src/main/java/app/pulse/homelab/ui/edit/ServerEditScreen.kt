@@ -59,8 +59,11 @@ import app.pulse.homelab.resetHostKey
 import app.pulse.homelab.ui.icon
 import kotlinx.coroutines.launch
 
+/** Values found by the network scan, to start a new machine from. */
+data class Prefill(val host: String, val name: String, val type: ServerType, val port: Int)
+
 @Composable
-fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
+fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefill: Prefill? = null, onScan: () -> Unit = {}) {
     val dao = c.db.servers()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -68,10 +71,10 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var existing by remember { mutableStateOf<Server?>(null) }
     var others by remember { mutableStateOf(emptyList<Server>()) }
-    var name by remember { mutableStateOf("") }
-    var host by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(ServerType.DESKTOP) }
-    var port by remember { mutableStateOf(ServerType.DESKTOP.defaultPort.toString()) }
+    var name by remember { mutableStateOf(prefill?.name.orEmpty()) }
+    var host by remember { mutableStateOf(prefill?.host.orEmpty()) }
+    var type by remember { mutableStateOf(prefill?.type ?: ServerType.DESKTOP) }
+    var port by remember { mutableStateOf((prefill?.port?.takeIf { it > 0 } ?: ServerType.DESKTOP.defaultPort).toString()) }
     var webUrl by remember { mutableStateOf("") }
     var mac by remember { mutableStateOf("") }
     var sshUser by remember { mutableStateOf("pulsesleep") }
@@ -124,6 +127,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit) {
                     IconButton(onClick = onDone) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") }
                 },
                 actions = {
+                    if (serverId == null) androidx.compose.material3.TextButton(onClick = onScan) { Text("Scan") }
                     if (existing != null) {
                         androidx.compose.material3.TextButton(onClick = {
                             context.startActivity(app.pulse.homelab.ui.HistoryActivity.intent(context, existing!!.id))

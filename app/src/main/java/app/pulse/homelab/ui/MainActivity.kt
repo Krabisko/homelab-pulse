@@ -22,7 +22,11 @@ import app.pulse.homelab.ui.dashboard.DashboardViewModel
 import app.pulse.homelab.ui.edit.ServerEditScreen
 import app.pulse.homelab.ui.help.HelpScreen
 import app.pulse.homelab.ui.settings.SettingsScreen
+import app.pulse.homelab.ui.discover.DiscoverScreen
+import app.pulse.homelab.ui.edit.Prefill
 import app.pulse.homelab.ui.history.HistoryScreen
+import app.pulse.homelab.net.Found
+import app.pulse.homelab.data.ServerType
 import app.pulse.homelab.ui.theme.PulseTheme
 
 /**
@@ -92,13 +96,31 @@ class EditActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val id = intent.getLongExtra(ID, -1).takeIf { it >= 0 }
-        setContent { PulseTheme { AppLock(container) { ServerEditScreen(id, container, onDone = ::finish) } } }
+        val prefill = intent.getStringExtra(HOST)?.let {
+            Prefill(it, intent.getStringExtra(NAME).orEmpty(), ServerType.valueOf(intent.getStringExtra(TYPE) ?: "OTHER"), intent.getIntExtra(PORT, 0))
+        }
+        setContent {
+            PulseTheme {
+                AppLock(container) {
+                    ServerEditScreen(id, container, onDone = ::finish, prefill = prefill,
+                        onScan = { startActivity(Intent(this, DiscoverActivity::class.java)); finish() })
+                }
+            }
+        }
     }
 
     companion object {
         private const val ID = "id"
+        private const val HOST = "host"
+        private const val NAME = "name"
+        private const val TYPE = "type"
+        private const val PORT = "port"
         fun intent(from: ComponentActivity, id: Long?) =
             Intent(from, EditActivity::class.java).putExtra(ID, id ?: -1)
+
+        fun intent(from: android.content.Context, f: Found) = Intent(from, EditActivity::class.java)
+            .putExtra(HOST, f.ip).putExtra(NAME, f.name).putExtra(TYPE, f.type.name)
+            .putExtra(PORT, f.ports.firstOrNull { it != 22 } ?: 22)
     }
 }
 
@@ -113,5 +135,19 @@ class HistoryActivity : ComponentActivity() {
     companion object {
         private const val ID = "id"
         fun intent(from: android.content.Context, id: Long) = Intent(from, HistoryActivity::class.java).putExtra(ID, id)
+    }
+}
+
+class DiscoverActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent {
+            PulseTheme {
+                AppLock(container) {
+                    DiscoverScreen(container, onBack = ::finish, onAdd = { startActivity(EditActivity.intent(this, it)); finish() })
+                }
+            }
+        }
     }
 }
