@@ -5,31 +5,36 @@ import kotlinx.serialization.json.Json
 
 /** Machines and settings as JSON. SSH keys, API tokens and pinned host keys stay on the phone. */
 @Serializable
-data class BackupFile(val version: Int = 1, val settings: AppSettings, val servers: List<Server>)
+/** Version 1 has no labs: all its machines belong to lab 1. */
+data class BackupFile(val version: Int = 2, val settings: AppSettings, val servers: List<Server>, val labs: List<Lab> = emptyList())
 
 object Backup {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; prettyPrint = true; encodeDefaults = true }
 
-    suspend fun export(db: ServerDao, settings: SettingsRepository): String =
-        json.encodeToString(BackupFile(settings = settings.current(), servers = db.getAll()))
+    suspend fun export(db: ServerDao, labs: LabDao, settings: SettingsRepository): String =
+        json.encodeToString(BackupFile(settings = settings.current(), servers = db.getAll(), labs = labs.getAll()))
 
     /** True when [new] still points at the same hosts (home and away address) and service as [old], so its token and history still belong to it. */
     fun sameTarget(old: Server?, new: Server) = old != null && old.host == new.host && old.altHost == new.altHost && old.connector == new.connector && old.connectorUrl == new.connectorUrl
 
-    fun parse(text: String): BackupFile = json.decodeFromString<BackupFile>(text).also { require(it.version == 1) { "Unsupported backup version ${it.version}" } }
+    fun parse(text: String): BackupFile = json.decodeFromString<BackupFile>(text).also { require(it.version in 1..2) { "Unsupported backup version ${it.version}" } }
 
     /**
      * Machines are matched by id: same id is overwritten, others are kept. Tokens and history belong to an id, so
      * where the row now points somewhere else (another host or service) they are dropped, not handed to a different machine.
      */
-    suspend fun import(f: BackupFile, db: ServerDao, checks: CheckDao, secrets: SecretStore, settings: SettingsRepository): Int {
+    suspend fun import(f: BackupFile, db: ServerDao, labs: LabDao, checks: CheckDao, secrets: SecretStore, settings: SettingsRepository): Int {
         for (s in f.servers) {
             val old = db.get(s.id)
             if (!sameTarget(old, s)) { secrets.delete("svc_${s.id}"); checks.deleteFor(s.id) }
         }
+        labs.upsertAll(f.labs)
         db.upsertAll(f.servers)
-        // A restore must not switch the app lock on or off.
-        settings.save(f.settings.copy(appLock = settings.current().appLock))
+        // A restore must not switch the app lock on or off, nor move you to another lab. A version 2 file's lab values
+        // are in its labs; its settings copy holds the lab that was active when it was made, so it must not overwrite this one's.
+        val cur = settings.current()
+        val restored = f.settings.copy(appLock = cur.appLock, activeLabId = cur.activeLabId, multiLab = cur.multiLab || f.settings.multiLab || f.labs.size > 1)
+        settings.save(if (f.version >= 2) labs.get(cur.activeLabId)?.let(restored::withLab) ?: restored else restored)
         return f.servers.size
     }
 }

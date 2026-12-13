@@ -4,6 +4,8 @@ import app.pulse.homelab.data.AppSettings
 import app.pulse.homelab.data.BackupFile
 import app.pulse.homelab.data.Server
 import app.pulse.homelab.data.ServerType
+import app.pulse.homelab.data.toLab
+import app.pulse.homelab.data.withLab
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,5 +33,28 @@ class BackupTest {
         assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(connectorUrl = "http://evil:1")))
         assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(a, a.copy(altHost = "10.9.9.9"))) // the away address gets the token too
         assertEquals(false, app.pulse.homelab.data.Backup.sameTarget(null, a))
+    }
+
+    @Test fun versionOneFileHasNoLabsAndItsMachinesLandInLabOne() {
+        val f = json.decodeFromString<BackupFile>("""{"version":1,"settings":{"title":"X"},"servers":[{"id":3,"name":"a","host":"h","type":"OTHER","checkPort":80,"webUrl":"","sortOrder":0}]}""")
+        assertEquals(emptyList<app.pulse.homelab.data.Lab>(), f.labs)
+        assertEquals(1L, f.servers.single().homelabId)
+    }
+
+    @Test fun labsAndMachineLabsRoundTrip() {
+        val f = BackupFile(
+            settings = AppSettings(multiLab = true),
+            servers = listOf(Server(id = 1, name = "a", host = "h", type = ServerType.OTHER, checkPort = 80, homelabId = 2)),
+            labs = listOf(app.pulse.homelab.data.Lab(id = 1, name = "Home"), app.pulse.homelab.data.Lab(id = 2, name = "Cabin", relayHost = "10.1.0.2")),
+        )
+        assertEquals(f, json.decodeFromString<BackupFile>(json.encodeToString(f)))
+    }
+
+    @Test fun labValuesReplaceTheTitleAndRelayFieldsAndBack() {
+        val lab = app.pulse.homelab.data.Lab(id = 2, name = "Cabin", wolBroadcast = "10.1.0.255", relayHost = "10.1.0.2", relaySshPort = 2222, wakeMethod = "PROXMOX_SSH", tileServerId = 9)
+        val s = AppSettings(title = "Old", relayHost = "1.1.1.1", themeMode = app.pulse.homelab.data.ThemeMode.DARK).withLab(lab)
+        assertEquals("Cabin", s.title); assertEquals("10.1.0.2", s.relayHost); assertEquals(2222, s.relaySshPort)
+        assertEquals(app.pulse.homelab.data.WakeMethod.PROXMOX_SSH, s.wakeMethod); assertEquals(app.pulse.homelab.data.ThemeMode.DARK, s.themeMode)
+        assertEquals(lab, s.toLab(2))
     }
 }

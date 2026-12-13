@@ -122,7 +122,7 @@ fun StatGrid(
                     // animateBounds glides a tile to its new place with the expressive spatial spring when the order changes.
                     MetricTile(
                         id.label, onHold = if (editing) null else onEdit, edit = edit,
-                        modifier = Modifier.weight(1f).fillMaxRowHeight().animateBounds(scope, boundsTransform = { _, _ -> spatial }),
+                        modifier = Modifier.weight(1f).animateBounds(scope, boundsTransform = { _, _ -> spatial }),
                     ) {
                         when (id) {
                             MetricId.CPU -> {

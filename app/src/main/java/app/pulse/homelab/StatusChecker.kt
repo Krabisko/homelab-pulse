@@ -38,7 +38,7 @@ class StatusChecker(
     private val pins: HostKeyPins,
 ) {
     suspend fun checkAll(): CheckResults = coroutineScope {
-        val servers = dao.getAll()
+        val servers = dao.getLab(settings.current().activeLabId)
         val results = servers.map { orig -> async { val srv = route(orig); srv to Reachability.check(srv.host, srv.checkPort) } }.awaitAll()
         val up = results.filter { it.second is Reach.Up }
         val now = System.currentTimeMillis()

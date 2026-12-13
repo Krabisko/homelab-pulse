@@ -106,8 +106,10 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
     var testing by remember { mutableStateOf(false) }
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
 
+    var activeLab by remember { mutableStateOf(1L) }
     LaunchedEffect(serverId) {
-        others = dao.getAll().filter { it.id != serverId }
+        activeLab = c.settings.current().activeLabId
+        others = c.labServers().filter { it.id != serverId }
         if (serverId != null) {
             dao.get(serverId)?.let { s ->
                 existing = s; name = s.name; host = s.host; type = s.type
@@ -133,7 +135,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
 
     // A new machine goes to the end of the order, not the front.
     fun draft() = (existing ?: Server(name = "", host = "", type = type, checkPort = 0,
-        sortOrder = (others.maxOfOrNull { it.sortOrder } ?: -1) + 1)).copy(
+        sortOrder = (others.maxOfOrNull { it.sortOrder } ?: -1) + 1, homelabId = activeLab)).copy(
         name = name.trim(), host = host.trim(), type = type, checkPort = portNum ?: type.defaultPort,
         webUrl = webUrl.trim(), mac = macBytes?.let(WakeOnLan::formatMac).orEmpty(),
         sshUser = sshUser.trim(), sshPort = sshPortNum ?: 22,

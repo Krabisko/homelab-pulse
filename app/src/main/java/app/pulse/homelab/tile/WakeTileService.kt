@@ -41,7 +41,7 @@ class WakeTileService : TileService() {
 
     /** The machine picked in Settings, or the first one with a MAC. */
     private suspend fun target(): Server? {
-        val wakeable = container.db.servers().getAll().filter { it.canWake }
+        val wakeable = container.labServers().filter { it.canWake }
         val id = container.settings.current().tileServerId
         return wakeable.firstOrNull { it.id == id } ?: wakeable.firstOrNull()
     }

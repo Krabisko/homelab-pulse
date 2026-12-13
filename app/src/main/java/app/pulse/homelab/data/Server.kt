@@ -92,6 +92,8 @@ data class Server(
     @ColumnInfo(defaultValue = "0") val actions: Boolean = false,
     /** Used for checks and stats when [host] (the home address) does not answer, e.g. the WireGuard IP. Blank means none. */
     @ColumnInfo(defaultValue = "") val altHost: String = "",
+    /** The [Lab] (homelab) this machine belongs to; 1 is the first lab, where everything lived before labs existed. */
+    @ColumnInfo(defaultValue = "1") val homelabId: Long = 1,
 ) {
     val canWake get() = mac.isNotBlank()
     val canSuspend get() = canWake && sshUser.isNotBlank()
@@ -104,6 +106,12 @@ interface ServerDao {
 
     @Query("SELECT * FROM servers ORDER BY sortOrder, name")
     suspend fun getAll(): List<Server>
+
+    @Query("SELECT * FROM servers WHERE homelabId = :labId ORDER BY sortOrder, name")
+    fun observeLab(labId: Long): Flow<List<Server>>
+
+    @Query("SELECT * FROM servers WHERE homelabId = :labId ORDER BY sortOrder, name")
+    suspend fun getLab(labId: Long): List<Server>
 
     @Query("SELECT * FROM servers WHERE id = :id")
     suspend fun get(id: Long): Server?
@@ -121,8 +129,61 @@ interface ServerDao {
     suspend fun delete(server: Server)
 }
 
-@Database(entities = [Server::class, Check::class], version = 8, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)])
+/**
+ * A homelab: its own network, so its own title, wake relay and broadcast address. Machines point at one by [Server.homelabId].
+ * Only the active lab is checked and shown; settings read through [SettingsRepository] already carry the active lab's values.
+ */
+@Serializable
+@Entity(tableName = "labs")
+data class Lab(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(defaultValue = "") val wolBroadcast: String = "",
+    @ColumnInfo(defaultValue = "9") val wolPort: Int = 9,
+    @ColumnInfo(defaultValue = "") val relayHost: String = "",
+    @ColumnInfo(defaultValue = "pulsewake") val relaySshUser: String = "pulsewake",
+    @ColumnInfo(defaultValue = "22") val relaySshPort: Int = 22,
+    @ColumnInfo(defaultValue = "vmbr0") val relayNic: String = "vmbr0",
+    @ColumnInfo(defaultValue = "AUTO") val wakeMethod: String = "AUTO",
+    @ColumnInfo(defaultValue = "0") val tileServerId: Long = 0,
+)
+
+@Dao
+interface LabDao {
+    @Query("SELECT * FROM labs ORDER BY id")
+    fun observeAll(): Flow<List<Lab>>
+
+    @Query("SELECT * FROM labs ORDER BY id")
+    suspend fun getAll(): List<Lab>
+
+    @Query("SELECT * FROM labs WHERE id = :id")
+    suspend fun get(id: Long): Lab?
+
+    @Query("SELECT * FROM labs WHERE id = :id")
+    fun observe(id: Long): Flow<Lab?>
+
+    @Upsert
+    suspend fun upsert(lab: Lab): Long
+
+    @Upsert
+    suspend fun upsertAll(labs: List<Lab>)
+
+    @Query("DELETE FROM labs WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+/** 8 to 9: the labs table, with lab 1 holding everything that existed before. Its settings are copied over on first start (see SettingsRepository). */
+val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `labs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `wolBroadcast` TEXT NOT NULL DEFAULT '', `wolPort` INTEGER NOT NULL DEFAULT 9, `relayHost` TEXT NOT NULL DEFAULT '', `relaySshUser` TEXT NOT NULL DEFAULT 'pulsewake', `relaySshPort` INTEGER NOT NULL DEFAULT 22, `relayNic` TEXT NOT NULL DEFAULT 'vmbr0', `wakeMethod` TEXT NOT NULL DEFAULT 'AUTO', `tileServerId` INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("INSERT INTO `labs` (`id`, `name`) VALUES (1, 'Homelab')")
+        db.execSQL("ALTER TABLE `servers` ADD COLUMN `homelabId` INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+@Database(entities = [Server::class, Check::class, Lab::class], version = 9, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)])
 abstract class AppDb : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun checks(): CheckDao
+    abstract fun labs(): LabDao
 }

@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 class CheckWorker(private val ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         runCatching { ctx.container.status.checkAll() }.getOrNull() ?: return Result.retry()
-        val alerting = ctx.container.db.servers().getAll().filter { it.alert }.map { it.id }.toSet()
+        val alerting = ctx.container.labServers().filter { it.alert }.map { it.id }.toSet()
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var entries = ctx.container.settings.lastStatus.first().entries
         val fails = entries.associate { it.id to prefs.getInt("fail_${it.id}", 0) }.toMutableMap()

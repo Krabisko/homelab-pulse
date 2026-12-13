@@ -168,6 +168,8 @@ fun DashboardScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             val actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+                // Only people who turned on multiple homelabs and made a second one ever see this.
+                if (state.settings.multiLab && state.labs.size >= 2) LabSwitcher(state.labs, state.settings.activeLabId, vm::switchLab)
                 if (rawState.servers.size > 4) {
                     TextButton(onClick = { searching = !searching; if (!searching) query = "" }) { Text(if (searching) "Close" else "Search") }
                 }
@@ -768,3 +770,21 @@ private fun EmptyServers(onAdd: () -> Unit) {
 
 
 private fun Server.matches(q: String) = listOf(name, host, type.label, specs).any { it.contains(q.trim(), ignoreCase = true) }
+
+/** Switch button for the dashboard: lists the homelabs and moves to the one tapped. */
+@Composable
+private fun LabSwitcher(labs: List<app.pulse.homelab.data.Lab>, active: Long, onSwitch: (Long) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) { Text("Switch") }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            labs.forEach { lab ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(lab.name) },
+                    leadingIcon = { androidx.compose.material3.RadioButton(selected = lab.id == active, onClick = null) },
+                    onClick = { open = false; if (lab.id != active) onSwitch(lab.id) },
+                )
+            }
+        }
+    }
+}

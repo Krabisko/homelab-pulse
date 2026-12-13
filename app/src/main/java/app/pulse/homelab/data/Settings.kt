@@ -10,7 +10,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -54,6 +57,10 @@ data class AppSettings(
     /** Metric tiles at the top of the dashboard, in order, minus [metricHidden]. */
     val metricOrder: List<MetricId> = MetricId.entries,
     val metricHidden: Set<MetricId> = emptySet(),
+    /** Off by default and tucked under Settings → Advanced: only people with more than one homelab need it. */
+    val multiLab: Boolean = false,
+    /** The lab shown and checked now. [title] and the wake relay fields are this lab's, see [SettingsRepository]. */
+    val activeLabId: Long = 1,
 ) {
     val relayConfigured get() = relayHost.isNotBlank() && relaySshUser.isNotBlank()
 }
@@ -79,7 +86,23 @@ private object K {
     val showSpecs = booleanPreferencesKey("show_specs")
     val metricOrder = stringPreferencesKey("metric_order")
     val metricHidden = stringPreferencesKey("metric_hidden")
+    val multiLab = booleanPreferencesKey("multi_lab")
+    val activeLab = longPreferencesKey("active_lab")
+    /** The pre-labs title and relay settings in this file have been copied into lab 1. */
+    val labsAdopted = booleanPreferencesKey("labs_adopted")
 }
+
+/** These settings with the lab's own values in place of the title and wake relay fields. */
+fun AppSettings.withLab(lab: Lab) = copy(
+    title = lab.name, wolBroadcast = lab.wolBroadcast, wolPort = lab.wolPort, relayHost = lab.relayHost, relaySshUser = lab.relaySshUser,
+    relaySshPort = lab.relaySshPort, relayNic = lab.relayNic, tileServerId = lab.tileServerId,
+    wakeMethod = WakeMethod.entries.firstOrNull { it.name == lab.wakeMethod } ?: WakeMethod.AUTO,
+)
+
+fun AppSettings.toLab(id: Long) = Lab(
+    id = id, name = title, wolBroadcast = wolBroadcast, wolPort = wolPort, relayHost = relayHost, relaySshUser = relaySshUser,
+    relaySshPort = relaySshPort, relayNic = relayNic, wakeMethod = wakeMethod.name, tileServerId = tileServerId,
+)
 
 /** Last check result per server, kept so the widget can draw without running checks itself. */
 @Serializable
@@ -98,11 +121,27 @@ data class StatusSnapshot(
     )
 }
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(private val context: Context, private val labs: LabDao) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    private val adoptLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Once, after the upgrade to labs: the title and relay settings this phone already had become lab 1's. */
+    private suspend fun adopt() = adoptLock.withLock {
+        val p = context.dataStore.data.first()
+        if (p[K.labsAdopted] == true) return@withLock
+        val old = p.toSettings()
+        labs.upsert(old.toLab(1))
+        context.dataStore.edit { it[K.labsAdopted] = true }
+    }
+
+    /** Title and wake relay fields come from the active lab, everything else from this file. */
     val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
+        .flatMapLatest { s -> labs.observe(s.activeLabId).map { lab -> lab?.let(s::withLab) ?: s } }
+        .onStart { adopt() }
     suspend fun current(): AppSettings = settings.first()
+
+    suspend fun setActiveLab(id: Long) { context.dataStore.edit { it[K.activeLab] = id } }
 
     val lastStatus: Flow<StatusSnapshot> = context.dataStore.data.map { p ->
         p[K.lastStatus]?.let { runCatching { json.decodeFromString<StatusSnapshot>(it) }.getOrNull() }
@@ -113,19 +152,14 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[K.lastStatus] = json.encodeToString(snapshot) }
     }
 
+    /** The lab fields go to the active lab (read fresh, so a stale screen cannot write them to the wrong one); the rest to the file. */
     suspend fun save(s: AppSettings) {
+        adopt()
+        labs.upsert(s.toLab(context.dataStore.data.first()[K.activeLab] ?: 1))
         context.dataStore.edit { p ->
             p[K.refresh] = s.refreshSeconds
-            p[K.title] = s.title
-            p[K.wolBroadcast] = s.wolBroadcast
-            p[K.wolPort] = s.wolPort
-            p[K.tileServer] = s.tileServerId
             p[K.layout] = s.layout.name
-            p[K.relayHost] = s.relayHost
-            p[K.relaySshUser] = s.relaySshUser
-            p[K.relaySshPort] = s.relaySshPort
-            p[K.relayNic] = s.relayNic
-            p[K.wakeMethod] = s.wakeMethod.name
+            p[K.multiLab] = s.multiLab
             p[K.appLock] = s.appLock
             p[K.themeMode] = s.themeMode.name
             p[K.oled] = s.oled
@@ -156,6 +190,8 @@ class SettingsRepository(private val context: Context) {
             showSpecs = this[K.showSpecs] ?: d.showSpecs,
             metricOrder = this[K.metricOrder]?.let(::metricList) ?: d.metricOrder,
             metricHidden = this[K.metricHidden]?.let(::metricList)?.toSet() ?: d.metricHidden,
+            multiLab = this[K.multiLab] ?: d.multiLab,
+            activeLabId = this[K.activeLab] ?: d.activeLabId,
         )
     }
 }

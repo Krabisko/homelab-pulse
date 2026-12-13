@@ -41,9 +41,10 @@ fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) 
     val allowed = context.checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) == android.content.pm.PackageManager.PERMISSION_GRANTED
     LaunchedEffect(Unit) {
         if (!allowed) { scanning = false; return@LaunchedEffect }
-        val known = c.db.servers().getAll().map { it.host }.toSet()
+        val labServers = c.labServers()
+        val known = labServers.map { it.host }.toSet()
         // A router with an OPNsense connector knows names for hosts that have no reverse DNS.
-        val router = c.db.servers().getAll().firstOrNull { it.connector == app.pulse.homelab.data.Connector.OPNSENSE.name }
+        val router = labServers.firstOrNull { it.connector == app.pulse.homelab.data.Connector.OPNSENSE.name }
         val names = router?.let { s ->
             val t = runCatching { c.secrets.get("svc_${s.id}")?.decodeToString() }.getOrNull().orEmpty()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.pulse.homelab.net.Services.arpNames(s, t) }

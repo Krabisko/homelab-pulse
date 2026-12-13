@@ -5,6 +5,10 @@ import androidx.lifecycle.viewModelScope
 import app.pulse.homelab.ActionResult
 import app.pulse.homelab.AppContainer
 import app.pulse.homelab.data.AppSettings
+import app.pulse.homelab.data.Lab
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import app.pulse.homelab.data.Server
 import app.pulse.homelab.net.Metrics
 import app.pulse.homelab.net.Reach
@@ -29,6 +33,7 @@ data class DashboardState(
     val metrics: Map<Long, Metrics> = emptyMap(),
     val services: Map<Long, String> = emptyMap(),
     val settings: AppSettings = AppSettings(),
+    val labs: List<Lab> = emptyList(),
     val checkedAtMillis: Long = 0,
     val refreshing: Boolean = false,
     val busy: Map<Long, PcBusy> = emptyMap(),
@@ -52,9 +57,13 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     private val _messages = MutableSharedFlow<ActionResult>(extraBufferCapacity = 4)
     val messages = _messages.asSharedFlow()
 
+    /** Only the active lab's machines are shown and checked. */
+    private val labServers = c.settings.settings.map { it.activeLabId }.distinctUntilChanged()
+        .flatMapLatest { c.db.servers().observeLab(it) }
+
     val state: StateFlow<DashboardState> =
-        combine(c.db.servers().observeAll(), c.settings.settings, live) { servers, settings, l ->
-            DashboardState(servers, l.results, l.metrics, l.services, settings, l.checkedAtMillis, l.refreshing, l.busy)
+        combine(labServers, c.settings.settings, c.db.labs().observeAll(), live) { servers, settings, labs, l ->
+            DashboardState(servers, l.results, l.metrics, l.services, settings, labs, l.checkedAtMillis, l.refreshing, l.busy)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardState())
 
     /** One round of checks; overlapping calls are skipped rather than queued. */
@@ -83,6 +92,12 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     fun hideMetric(id: MetricId) = editMetrics { it.copy(metricHidden = it.metricHidden + id) }
     /** Shown again at the end, where it is easy to find. */
     fun showMetric(id: MetricId) = editMetrics { it.copy(metricHidden = it.metricHidden - id, metricOrder = normalizedOrder(it.metricOrder) - id + id) }
+
+    fun switchLab(id: Long) = viewModelScope.launch {
+        c.settings.setActiveLab(id)
+        live.update { Live() }   // the old lab's results must not show under the new one
+        refresh(showIndicator = true)
+    }
 
     fun wake(server: Server) = pcAction(server.id, PcBusy.WAKING) { c.pc.wake(server) }
     fun suspendPc(server: Server) = pcAction(server.id, PcBusy.SUSPENDING) { c.pc.suspend(c.status.route(server)) }

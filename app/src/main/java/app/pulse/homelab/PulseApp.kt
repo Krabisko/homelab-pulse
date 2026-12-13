@@ -30,8 +30,8 @@ class PulseApp : Application() {
 class AppContainer(context: Context) {
     /** For work that must finish after a screen closes (saving settings on the way out). */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val db: AppDb = Room.databaseBuilder(context, AppDb::class.java, "pulse.db").build()
-    val settings = SettingsRepository(context)
+    val db: AppDb = Room.databaseBuilder(context, AppDb::class.java, "pulse.db").addMigrations(app.pulse.homelab.data.MIGRATION_8_9).build()
+    val settings = SettingsRepository(context, db.labs())
     val secrets = SecretStore(context)
     val network = NetworkInfo(context)
     val pins: HostKeyPins = PrefsHostKeyPins(context)
@@ -40,10 +40,24 @@ class AppContainer(context: Context) {
     val actions = app.pulse.homelab.net.Actions(keys, pins)
     val status = StatusChecker(context, db.servers(), settings, keys, pins)
 
+    /** The machines of the lab being shown and checked; the others are on networks this phone may not be on. */
+    suspend fun labServers() = db.servers().getLab(settings.current().activeLabId)
+
+    suspend fun addLab(name: String): Long = db.labs().upsert(app.pulse.homelab.data.Lab(name = name.trim().ifBlank { "Homelab" }.take(30)))
+
+    /** Removes a lab with its machines, their tokens and history. The last lab cannot go; if the active one goes, another becomes active. */
+    suspend fun deleteLab(id: Long) {
+        val all = db.labs().getAll()
+        if (all.size < 2) return
+        if (settings.current().activeLabId == id) settings.setActiveLab(all.first { it.id != id }.id)
+        db.servers().getLab(id).forEach { s -> secrets.delete("svc_${s.id}"); db.checks().deleteFor(s.id); db.servers().delete(s) }
+        db.labs().delete(id)
+    }
+
     /** Pause blocking on every Pi-hole machine at once for [seconds], or resume when null. Returns "ok" or the errors. */
     suspend fun pausePihole(seconds: Int?): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
         kotlinx.coroutines.coroutineScope {
-            db.servers().getAll().filter { it.connector == app.pulse.homelab.data.Connector.PIHOLE.name }.map { s ->
+            labServers().filter { it.connector == app.pulse.homelab.data.Connector.PIHOLE.name }.map { s ->
                 async { app.pulse.homelab.net.Services.piholePause(s, runCatching { secrets.get("svc_${s.id}")?.decodeToString() }.getOrNull().orEmpty(), seconds) }
             }.awaitAll().filter { it != "ok" }.joinToString("\n").ifBlank { "ok" }
         }

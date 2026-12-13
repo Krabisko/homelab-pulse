@@ -27,6 +27,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -85,7 +87,7 @@ fun SettingsScreen(
 
     LaunchedEffect(Unit) {
         s = c.settings.current()
-        wakeable = c.db.servers().getAll().filter { it.canWake }
+        wakeable = c.labServers().filter { it.canWake }
     }
     // Home only shows summaries, so it follows the saved settings; a group page edits its own copy.
     val live by c.settings.settings.collectAsStateWithLifecycle(null)
@@ -93,7 +95,7 @@ fun SettingsScreen(
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val msg = runCatching {
-                val text = Backup.export(c.db.servers(), c.settings)
+                val text = Backup.export(c.db.servers(), c.db.labs(), c.settings)
                 context.contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
                 "Backup saved"
             }.getOrElse { "Export failed: ${it.message}" }
@@ -138,7 +140,7 @@ fun SettingsScreen(
                     pending = null
                     scope.launch {
                         val msg = runCatching {
-                            Backup.import(f, c.db.servers(), c.db.checks(), c.secrets, c.settings)
+                            Backup.import(f, c.db.servers(), c.db.labs(), c.db.checks(), c.secrets, c.settings)
                             s = c.settings.current()
                             runCatching { StatusWidget().updateAll(context) }
                             "Restored ${f.servers.size} machines"
@@ -188,6 +190,7 @@ fun SettingsScreen(
                     GroupRow(R.drawable.ic_power_settings_new, "Wake and relay", "Method, relay and Quick Settings tile: ${cur.wakeMethod.label}", false, false) { onOpenPage(SettingsPage.WAKE) }
                     GroupRow(R.drawable.ic_shield, "Security", "App lock: ${if (cur.appLock) "on" else "off"}", false, false) { onOpenPage(SettingsPage.SECURITY) }
                     GroupRow(R.drawable.ic_share, "Backup and restore", "Export or import machines and settings", false, false) { onOpenPage(SettingsPage.BACKUP) }
+                    GroupRow(R.drawable.ic_settings, "Advanced", "Extra options", false, false) { onOpenPage(SettingsPage.ADVANCED) }
                     GroupRow(R.drawable.ic_help, "Setup and help", "Scripts for your machines, troubleshooting", false, true, onOpenHelp)
                 }
                 SettingsPage.DASHBOARD -> {
@@ -293,6 +296,56 @@ fun SettingsScreen(
             }
 
                 }
+                SettingsPage.ADVANCED -> {
+            val labs by c.db.labs().observeAll().collectAsStateWithLifecycle(emptyList())
+            var newLab by remember { mutableStateOf<String?>(null) }
+            var deleteLab by remember { mutableStateOf<app.pulse.homelab.data.Lab?>(null) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Multiple homelabs", style = MaterialTheme.typography.bodyLarge)
+                    Hint("For more than one network, each with its own machines, wake relay and title. A switch button appears on the dashboard once you have two.")
+                }
+                Switch(checked = cur.multiLab, onCheckedChange = { updateNow { copy(multiLab = it) } })
+            }
+            if (cur.multiLab) {
+                Hint("Title and Wake and relay edit the homelab marked active. Tap a homelab to make it active.")
+                labs.forEach { lab ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        scope.launch { c.settings.setActiveLab(lab.id); s = c.settings.current() }
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.RadioButton(selected = lab.id == cur.activeLabId, onClick = null)
+                        Text(lab.name, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                        if (labs.size > 1) TextButton(onClick = { deleteLab = lab }) { Text("Delete") }
+                    }
+                }
+                OutlinedButton(onClick = { newLab = "" }, modifier = Modifier.fillMaxWidth()) { Text("Add homelab") }
+            }
+            newLab?.let { name ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { newLab = null },
+                    title = { Text("New homelab") },
+                    text = { PulseTextField(value = name, onValueChange = { newLab = it.take(30) }, singleLine = true, label = { Text("Name") }) },
+                    confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                        newLab = null
+                        scope.launch { val id = c.addLab(name); c.settings.setActiveLab(id); s = c.settings.current() }
+                    }) { Text("Add and switch") } },
+                    dismissButton = { TextButton(onClick = { newLab = null }) { Text("Cancel") } },
+                )
+            }
+            deleteLab?.let { lab ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { deleteLab = null },
+                    title = { Text("Delete ${lab.name}?") },
+                    text = { Text("Its machines, their tokens and their history are removed too. This cannot be undone.") },
+                    confirmButton = { TextButton(onClick = {
+                        deleteLab = null
+                        scope.launch { c.deleteLab(lab.id); s = c.settings.current() }
+                    }) { Text("Delete") } },
+                    dismissButton = { TextButton(onClick = { deleteLab = null }) { Text("Cancel") } },
+                )
+            }
+
+                }
                 SettingsPage.BACKUP -> {
             Hint("Machines and settings as a JSON file. SSH keys and pinned host keys stay on this phone, so after a restore on a new phone, re-run the setup scripts.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -310,7 +363,7 @@ fun SettingsScreen(
 }
 
 enum class SettingsPage(val title: String) {
-    HOME("Settings"), DASHBOARD("Dashboard"), APPEARANCE("Appearance"), WAKE("Wake and relay"), SECURITY("Security"), BACKUP("Backup and restore"),
+    HOME("Settings"), DASHBOARD("Dashboard"), APPEARANCE("Appearance"), WAKE("Wake and relay"), SECURITY("Security"), BACKUP("Backup and restore"), ADVANCED("Advanced"),
 }
 
 @Composable
