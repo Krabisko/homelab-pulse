@@ -386,7 +386,7 @@ private fun ActionPills(server: Server, up: Boolean, modifier: Modifier = Modifi
 }
 
 /**
- * Icon-only pill. Hold it and it grows to show its name (with a haptic tap); let go and it shrinks back without opening anything.
+ * Icon-only pill. Hold it and it grows to show its name (with a haptic tap); let go and it stays 1.5 s, then shrinks back without opening anything.
  * A normal tap opens the screen.
  */
 @Composable
@@ -397,7 +397,9 @@ private fun PillIcon(icon: Int, description: String, onClick: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var peeked by remember { mutableStateOf(false) }
     LaunchedEffect(pressed) {
-        if (pressed) { peeked = false; delay(350); peeked = true; open = true; haptics.hold() } else open = false
+        if (pressed) { peeked = false; delay(350); peeked = true; open = true; haptics.hold() }
+        // After letting go the name stays a moment, so a big finger that covered it can lift and still read it.
+        else if (open) { delay(1500); open = false }
     }
     val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
