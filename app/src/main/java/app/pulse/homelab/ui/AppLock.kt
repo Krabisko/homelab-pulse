@@ -8,8 +8,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import app.pulse.homelab.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,21 +72,61 @@ fun AppLock(c: AppContainer, content: @Composable () -> Unit) {
 
     LaunchedEffect(attempt) {
         failed = false
-        val prompt = BiometricPrompt.Builder(context).setTitle("Unlock Homelab Pulse")
-            .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL).build()
-        prompt.authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                LockState.lastActive = SystemClock.elapsedRealtime(); open = true
-            }
-            override fun onAuthenticationError(code: Int, msg: CharSequence) {
-                // No screen lock or sensor set up on the phone: do not lock the owner out of their own app.
-                if (code in NO_LOCK_AVAILABLE) { LockState.lastActive = SystemClock.elapsedRealtime(); open = true } else failed = true
-            }
-        })
+        authenticate(context, "Unlock Homelab Pulse") { ok ->
+            if (ok) { LockState.lastActive = SystemClock.elapsedRealtime(); open = true } else failed = true
+        }
     }
-    Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Text("Locked")
-        if (failed) Button(onClick = { attempt++ }, modifier = Modifier.padding(top = 16.dp)) { Text("Unlock") }
+    LockScreen(failed) { attempt++ }
+}
+
+/**
+ * Fingerprint or screen lock, then [onResult]. A phone with no screen lock or sensor counts as success:
+ * nobody should be locked out of their own app, or stopped from changing its lock.
+ */
+fun authenticate(context: android.content.Context, title: String, onResult: (Boolean) -> Unit) {
+    val prompt = BiometricPrompt.Builder(context).setTitle(title)
+        .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL).build()
+    prompt.authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onResult(true)
+        override fun onAuthenticationError(code: Int, msg: CharSequence) = onResult(code in NO_LOCK_AVAILABLE)
+    })
+}
+
+/** What shows while the app is locked: the app's mark, what to do, and an Unlock button that asks again. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LockScreen(failed: Boolean, onUnlock: () -> Unit) {
+    // A slow turn keeps the screen from looking frozen while the system prompt is up.
+    val turn by androidx.compose.animation.core.rememberInfiniteTransition(label = "lock").animateFloat(
+        0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(24_000, easing = androidx.compose.animation.core.LinearEasing)), label = "turn",
+    )
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            androidx.compose.foundation.layout.Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
+                Surface(
+                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                    color = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxSize().rotate(turn),
+                ) {}
+                Icon(
+                    painterResource(R.drawable.ic_shield), null, Modifier.size(56.dp),
+                    tint = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(Modifier.height(32.dp))
+            Text("Homelab Pulse", style = MaterialTheme.typography.headlineMedium)
+            Text("Locked", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (failed) "That did not work. Try again." else "Use your fingerprint or screen lock to open it.",
+                style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Button(onClick = onUnlock, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 32.dp).height(56.dp)) {
+                Icon(painterResource(R.drawable.ic_key), null, Modifier.size(20.dp))
+                Text("Unlock", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+            }
+        }
     }
 }
 

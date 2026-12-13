@@ -61,6 +61,8 @@ data class AppSettings(
     val multiLab: Boolean = false,
     /** The lab shown and checked now. [title] and the wake relay fields are this lab's, see [SettingsRepository]. */
     val activeLabId: Long = 1,
+    /** Ask before running an action on a machine; off runs it on tap (hold an action to see what it does). */
+    val confirmActions: Boolean = true,
 ) {
     val relayConfigured get() = relayHost.isNotBlank() && relaySshUser.isNotBlank()
 }
@@ -90,6 +92,7 @@ private object K {
     val activeLab = longPreferencesKey("active_lab")
     /** The pre-labs title and relay settings in this file have been copied into lab 1. */
     val labsAdopted = booleanPreferencesKey("labs_adopted")
+    val confirmActions = booleanPreferencesKey("confirm_actions")
 }
 
 /** These settings with the lab's own values in place of the title and wake relay fields. */
@@ -160,6 +163,7 @@ class SettingsRepository(private val context: Context, private val labs: LabDao)
             p[K.refresh] = s.refreshSeconds
             p[K.layout] = s.layout.name
             p[K.multiLab] = s.multiLab
+            p[K.confirmActions] = s.confirmActions
             p[K.appLock] = s.appLock
             p[K.themeMode] = s.themeMode.name
             p[K.oled] = s.oled
@@ -192,6 +196,7 @@ class SettingsRepository(private val context: Context, private val labs: LabDao)
             metricHidden = this[K.metricHidden]?.let(::metricList)?.toSet() ?: d.metricHidden,
             multiLab = this[K.multiLab] ?: d.multiLab,
             activeLabId = this[K.activeLab] ?: d.activeLabId,
+            confirmActions = this[K.confirmActions] ?: d.confirmActions,
         )
     }
 }

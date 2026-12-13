@@ -120,7 +120,7 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
             }
             Step(4, "Wake from anywhere (optional)") {
                 Body("At home the phone wakes PCs by itself. Away from home, over your VPN, an always-on Linux box (usually Proxmox) sends the wake for you.")
-                Body("In the Proxmox web page, open your node, then Shell. Paste the script and press Enter. Put the IP it prints into Settings > Wake relay. To see Proxmox's own stats, set its SSH user to pulsewake on its edit screen.")
+                Body("In the Proxmox web page, open your node, then Shell. Paste the script and press Enter. Put the IP it prints into Settings > Wake and relay. To see Proxmox's own stats, set its SSH user to pulsewake on its edit screen.")
                 relayScript?.let { ScriptCard("Relay setup script", it) }
                 relayProblem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
@@ -132,6 +132,25 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
             }
             Step(6, "Try it") {
                 Body("Tap Wake on a PC card. To check the relay from home, use Test wake through relay on the PC's edit screen.")
+            }
+
+            Step(7, "Service status (optional)") {
+                Body("Machines can show one line from their own service, for example guests running on Proxmox. On the machine's edit screen pick the service and paste a read-only token.")
+                Body("Proxmox: user@pve!name=secret, with the PVEAuditor role on both the user and the token. OPNsense: key:secret from a user with System: Gateways. TrueNAS: an API key from a user with the Readonly Admin role; it needs a TrueNAS version that has the /api/current WebSocket API.")
+            }
+
+            Header("Good to know")
+            Problem("Change the tiles at the top") {
+                Body("Hold a tile, or tap the pencil button, to edit. Each tile gets arrows to move it and a Hide button. Add metric brings a hidden one back.")
+            }
+            Problem("Actions: ask first or run at once") {
+                Body("Settings > Advanced > Ask before running actions. With it off, a tap runs the action as root at once; hold an action to see what it does.")
+            }
+            Problem("App lock") {
+                Body("Settings > Security. Turning the lock on or off asks for your fingerprint or screen lock first. The widget and the Quick Settings tile are not locked.")
+            }
+            Problem("More than one homelab") {
+                Body("Settings > Advanced > Multiple homelabs. Each homelab has its own machines, title and wake relay, and only the active one is checked. A Switch button appears on the dashboard once you have two.")
             }
 
             Header("If something doesn't work")

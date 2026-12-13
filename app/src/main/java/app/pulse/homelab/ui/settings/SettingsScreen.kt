@@ -292,7 +292,12 @@ fun SettingsScreen(
                     Text("Lock the app", style = MaterialTheme.typography.bodyLarge)
                     Hint("Fingerprint or screen lock to open it. The widget and Quick Settings tile are not locked.")
                 }
-                Switch(checked = cur.appLock, onCheckedChange = { update { copy(appLock = it) } })
+                Switch(checked = cur.appLock, onCheckedChange = { want ->
+                    // Turning the lock on or off asks for your fingerprint or screen lock first.
+                    app.pulse.homelab.ui.authenticate(context, if (want) "Turn on app lock" else "Turn off app lock") { ok ->
+                        if (ok) updateNow { copy(appLock = want) } else scope.launch { snackbar.showSnackbar("App lock not changed") }
+                    }
+                })
             }
 
                 }
@@ -300,6 +305,13 @@ fun SettingsScreen(
             val labs by c.db.labs().observeAll().collectAsStateWithLifecycle(emptyList())
             var newLab by remember { mutableStateOf<String?>(null) }
             var deleteLab by remember { mutableStateOf<app.pulse.homelab.data.Lab?>(null) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ask before running actions", style = MaterialTheme.typography.bodyLarge)
+                    Hint("Off: a tap on an action runs it as root at once, and holding it shows what it does.")
+                }
+                Switch(checked = cur.confirmActions, onCheckedChange = { updateNow { copy(confirmActions = it) } })
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Multiple homelabs", style = MaterialTheme.typography.bodyLarge)

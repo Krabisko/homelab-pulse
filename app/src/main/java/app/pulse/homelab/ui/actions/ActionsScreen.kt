@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.pulse.homelab.ui.actions
 
@@ -10,7 +10,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +53,8 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
     var server by remember { mutableStateOf<Server?>(null) }
     var list by remember { mutableStateOf<Result<List<Action>>?>(null) }
     var confirm by remember { mutableStateOf<Action?>(null) }
+    val settings by c.settings.settings.collectAsStateWithLifecycle(null)
+    val ask = settings?.confirmActions ?: true
     var running by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<Pair<String, Result<ActionResult>>?>(null) }
 
@@ -52,6 +62,12 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
         val s = c.db.servers().get(serverId) ?: return@LaunchedEffect
         server = c.status.route(s) // the away address when the home one does not answer
         list = c.actions.list(server!!)
+    }
+
+    fun run(a: Action) {
+        val s = server ?: return
+        running = a.name
+        scope.launch { result = a.name to c.actions.run(s, a.name); running = null }
     }
 
     Scaffold(topBar = {
@@ -70,14 +86,19 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.error,
                     )
                     l.getOrThrow().isEmpty() -> Text("No actions yet. Add executable files to /etc/homelab-pulse/actions on the machine.")
-                    else -> Text("Tap an action to run it on the machine. It asks first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> Text(if (ask) "Tap an action to run it on the machine. It asks first." else "Tap an action to run it now. Hold one to see what it does.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             items(l?.getOrNull().orEmpty()) { a ->
+                val shape = RoundedCornerShape(24.dp)
                 Card(
-                    onClick = { if (running == null) confirm = a },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = shape,
+                    // Hold always shows what the action does; tap runs it at once when asking is switched off.
+                    modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(
+                        onClick = { if (running == null) { if (ask) confirm = a else run(a) } },
+                        onLongClick = { if (running == null) confirm = a }, onLongClickLabel = "Show what it does",
+                    ),
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(a.name, style = MaterialTheme.typography.titleMedium)
@@ -99,6 +120,16 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                     Text("It runs as root on ${server?.name ?: "the machine"}.")
                     if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Command: ${runLine(a.name)}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { scope.launch { c.settings.save(c.settings.current().copy(confirmActions = !ask)) } },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(checked = !ask, onCheckedChange = null)
+                        Column {
+                            Text("Run without asking", style = MaterialTheme.typography.bodyMedium)
+                            Text("A tap runs it as root at once. Hold an action to see this again.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     val sc = script
                     when {
                         sc == null -> TextButton(onClick = {
@@ -111,12 +142,7 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    confirm = null
-                    val s = server ?: return@TextButton
-                    running = a.name
-                    scope.launch { result = a.name to c.actions.run(s, a.name); running = null }
-                }) { Text("Run") }
+                TextButton(onClick = { confirm = null; run(a) }) { Text("Run") }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )

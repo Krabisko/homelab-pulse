@@ -5,6 +5,7 @@ Apache License 2.0
 - AndroidX: Activity, Lifecycle, Room, DataStore, Glance (developer.android.com/jetpack)
 - Jetpack Compose and Material 3 (developer.android.com/jetpack/compose)
 - Kotlin, kotlinx.coroutines, kotlinx.serialization (kotlinlang.org, github.com/Kotlin)
+- OkHttp and Okio by Square (square.github.io/okhttp), used to talk to TrueNAS
 - Material Symbols icons by Google (fonts.google.com/icons)
 
 BSD-style license

@@ -24,7 +24,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import app.pulse.homelab.R
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -86,15 +91,54 @@ private fun span(ms: Long): String {
 
 private fun stamp(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
 
+/** The page with its question-mark button, which opens [help] as a bottom sheet. */
 @Composable
-private fun Page(title: String, subtitle: String, content: @Composable (PaddingValues) -> Unit) {
+private fun Page(title: String, subtitle: String, help: List<Pair<String, String>>, content: @Composable (PaddingValues) -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var showHelp by remember { mutableStateOf(false) }
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar(title = { Text(title) }, subtitle = { Text(subtitle) }, scrollBehavior = scroll) },
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(title) }, subtitle = { Text(subtitle) }, scrollBehavior = scroll,
+                actions = { IconButton(onClick = { showHelp = true }) { Icon(painterResource(R.drawable.ic_help), "About $title") } },
+            )
+        },
         content = content,
     )
+    if (showHelp) HelpSheet(title, help) { showHelp = false }
 }
+
+/** Short explanations, one heading and paragraph each. */
+@Composable
+private fun HelpSheet(title: String, items: List<Pair<String, String>>, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("About $title", style = MaterialTheme.typography.headlineSmall)
+            items.forEach { (head, body) ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(head, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(body, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+private val ALERTS_HELP = listOf(
+    "What this page shows" to "Outages of your machines. Active are machines that are down right now. Resolved are outages that ended in the last 30 days, with how long each lasted.",
+    "Cards" to "A red card is a machine that is down, with how long and since when. Tap a card to open that machine.",
+    "Silence alerts" to "1h, 4h or 24h stops notifications for that long, for example while you work on a server. A machine still down when it ends alerts on the next check. Off ends it early.",
+    "Getting notifications" to "Turn on Alert me when it's down on a machine's edit screen. The app checks in the background about every 15 minutes and confirms an outage within about a minute before it tells you.",
+)
+
+private val ANALYTICS_HELP = listOf(
+    "Overview" to "The top card averages your machines: uptime over 7 days, the number of outages in the last 30 days, and the longest one.",
+    "Green or red bar" to "Each machine's uptime over the last 7 days. It is green at 99% or better and red below that. Under it: uptime for 24 h, 7 d and 30 d.",
+    "Light blue bar" to "How slow the machine answers right now, next to the slowest machine. A longer bar is a slower answer; the number at the top right is the response time in ms. It only shows for machines that are up.",
+    "Timeline" to "Every time a machine went down (red dot) and came back up (green dot), newest first, for the last 30 days.",
+    "Where the numbers come from" to "A check is saved each time the app or the background worker tests a machine. Uptime builds up over time and the last 30 days are kept.",
+)
 
 @Composable
 private fun Empty(title: String, text: String) {
@@ -116,7 +160,7 @@ fun AlertsScreen(c: AppContainer, state: DashboardState, onEditServer: (Long) ->
         .map { s -> s to (all.firstOrNull { it.server.id == s.id && it.end == null }?.start ?: state.checkedAtMillis) }
     val resolved = all.filter { it.end != null }.sortedByDescending { it.end }
     val colors = MaterialTheme.statusColors
-    Page("Alerts", "${active.size} active") { padding ->
+    Page("Alerts", "${active.size} active", ALERTS_HELP) { padding ->
         Column(Modifier.padding(padding)) {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!resolvedTab, { resolvedTab = false }, { Text("Active ${active.size}") })
@@ -173,7 +217,7 @@ fun AnalyticsScreen(c: AppContainer, state: DashboardState, onEditServer: (Long)
     val checks = rememberChecks(c, state)
     var timeline by rememberSaveable { mutableStateOf(false) }
     val now = System.currentTimeMillis()
-    Page("Analytics", "Uptime and incidents, last 30 days") { padding ->
+    Page("Analytics", "Uptime and incidents, last 30 days", ANALYTICS_HELP) { padding ->
         Column(Modifier.padding(padding)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 listOf("Overview", "Timeline").forEachIndexed { i, label ->

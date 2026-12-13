@@ -21,6 +21,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -153,10 +157,23 @@ fun StatGrid(
             }
             if (tiles.size % 2 == 1) Box(Modifier.weight(1f))
         }
-        if (editing && hidden.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            hidden.forEach { id -> androidx.compose.material3.AssistChip(onClick = { onShow(id) }, label = { Text("+ ${id.label}") }) }
-        }
+        if (editing && hidden.isNotEmpty()) AddMetricMenu(hidden, onShow)
     }
+    }
+}
+
+/** Edit mode only: lists the hidden metrics; picking one puts it back. */
+@Composable
+private fun AddMetricMenu(hidden: List<MetricId>, onShow: (MetricId) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.FilledTonalButton(onClick = { open = true }, shapes = androidx.compose.material3.ButtonDefaults.shapes()) {
+            androidx.compose.material3.Icon(painterResource(R.drawable.ic_add), null, Modifier.size(18.dp))
+            Text("Add metric", Modifier.padding(start = 8.dp))
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            hidden.forEach { id -> androidx.compose.material3.DropdownMenuItem(text = { Text(id.label) }, onClick = { open = false; onShow(id) }) }
+        }
     }
 }
 

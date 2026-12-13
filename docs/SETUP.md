@@ -75,7 +75,7 @@ On a machine's edit screen, **Monitoring → Service status** shows one line fro
 
 - **Proxmox:** an API token as `user@pam!name=secret`. Role `PVEAuditor` reads guests; add `PVEVMUser` to use the Start, Shutdown, Reboot and Stop buttons on the Guests screen.
 - **OPNsense:** an API key and secret as `key:secret` (System → Access → Users). Also names devices in **Scan network**.
-- **TrueNAS:** an API key. Needs a TrueNAS version that still has the REST API (`/api/v2.0`).
+- **TrueNAS:** an API key from a user with the Readonly Admin role. It is read over the JSON-RPC WebSocket (`wss://host/api/current`), so it needs a recent TrueNAS; the old REST API (`/api/v2.0`) is not used.
 - **https certificates:** a normal certificate is checked the normal way. A self-signed one is accepted the first time and remembered; if you replace it on purpose, tap **Forget remembered certificate** on that machine.
 - **Address away from home:** a second address (for example the WireGuard IP) used for checks, stats, Guests, Actions and Suspend when the home address does not answer.
 - **Docker:** the actions setup script adds `docker-ps`, `docker-prune`, and `docker-logs-<name>` and `docker-restart-<name>` for each container found. Run the script again to pick up new containers.
