@@ -16,6 +16,9 @@ import kotlinx.serialization.json.Json
 
 enum class ThemeMode(val label: String) { AUTO("Auto"), LIGHT("Light"), DARK("Dark") }
 
+/** A tile in the dashboard's top block. Order and hidden ones are in [AppSettings]. */
+enum class MetricId(val label: String) { CPU("CPU"), MEMORY("Memory"), HOTTEST("Hottest"), RESPONSE("Response"), DOWNLOAD("Download"), UPLOAD("Upload") }
+
 enum class DashboardLayout(val label: String) { TILES("Tiles"), TREE("Host tree") }
 
 enum class WakeMethod(val label: String) {
@@ -48,6 +51,9 @@ data class AppSettings(
     val oled: Boolean = false,
     /** Hardware summary line on the dashboard cards. */
     val showSpecs: Boolean = true,
+    /** Metric tiles at the top of the dashboard, in order, minus [metricHidden]. */
+    val metricOrder: List<MetricId> = MetricId.entries,
+    val metricHidden: Set<MetricId> = emptySet(),
 ) {
     val relayConfigured get() = relayHost.isNotBlank() && relaySshUser.isNotBlank()
 }
@@ -71,6 +77,8 @@ private object K {
     val themeMode = stringPreferencesKey("theme_mode")
     val oled = booleanPreferencesKey("oled")
     val showSpecs = booleanPreferencesKey("show_specs")
+    val metricOrder = stringPreferencesKey("metric_order")
+    val metricHidden = stringPreferencesKey("metric_hidden")
 }
 
 /** Last check result per server, kept so the widget can draw without running checks itself. */
@@ -122,6 +130,8 @@ class SettingsRepository(private val context: Context) {
             p[K.themeMode] = s.themeMode.name
             p[K.oled] = s.oled
             p[K.showSpecs] = s.showSpecs
+            p[K.metricOrder] = s.metricOrder.joinToString(",") { it.name }
+            p[K.metricHidden] = s.metricHidden.joinToString(",") { it.name }
         }
     }
 
@@ -144,6 +154,11 @@ class SettingsRepository(private val context: Context) {
             themeMode = this[K.themeMode]?.let { n -> ThemeMode.entries.firstOrNull { it.name == n } } ?: d.themeMode,
             oled = this[K.oled] ?: d.oled,
             showSpecs = this[K.showSpecs] ?: d.showSpecs,
+            metricOrder = this[K.metricOrder]?.let(::metricList) ?: d.metricOrder,
+            metricHidden = this[K.metricHidden]?.let(::metricList)?.toSet() ?: d.metricHidden,
         )
     }
 }
+
+/** Unknown names are dropped, so an id removed in a later version cannot break loading. */
+private fun metricList(s: String) = s.split(',').mapNotNull { n -> MetricId.entries.firstOrNull { it.name == n } }

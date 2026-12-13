@@ -198,7 +198,7 @@ fun DashboardScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        val summary: @Composable () -> Unit = { SummaryBlock(state, nowState, onOpenAlerts, Modifier.entrance(0, entering)) }
+        val summary: @Composable () -> Unit = { SummaryBlock(state, nowState, onOpenAlerts, editing, { editing = true }, vm, Modifier.entrance(0, entering)) }
         val showSummary = query.isBlank() && rawState.servers.isNotEmpty()
         PullToRefreshBox(
             isRefreshing = state.refreshing,
@@ -305,10 +305,10 @@ private val LocalShowSpecs = androidx.compose.runtime.compositionLocalOf { true 
 
 /** Health ring, totals and services. Reads the clock itself so only this block redraws each second. */
 @Composable
-private fun SummaryBlock(state: DashboardState, now: androidx.compose.runtime.State<Long>, onOpenAlerts: () -> Unit, modifier: Modifier = Modifier) {
+private fun SummaryBlock(state: DashboardState, now: androidx.compose.runtime.State<Long>, onOpenAlerts: () -> Unit, editing: Boolean, onEdit: () -> Unit, vm: DashboardViewModel, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SummaryHero(state, subtitle(state, now.value), onOpenAlerts)
-        if (state.metrics.isNotEmpty() || state.results.isNotEmpty()) StatGrid(state)
+        if (state.metrics.isNotEmpty() || state.results.isNotEmpty()) StatGrid(state, editing, onEdit, vm::moveMetric, vm::hideMetric, vm::showMetric)
         if (state.services.isNotEmpty()) ServicesCard(state)
     }
 }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import app.pulse.homelab.data.MetricId
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -75,6 +76,13 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     fun move(server: Server, siblings: List<Server>, delta: Int) = viewModelScope.launch {
         c.db.servers().upsertAll(reorder(state.value.servers, server, siblings, delta))
     }
+
+    /** Metric tile edits read the saved settings fresh, so they never write back an older copy. */
+    private fun editMetrics(f: (AppSettings) -> AppSettings) = viewModelScope.launch { c.settings.save(f(c.settings.current())) }
+    fun moveMetric(id: MetricId, delta: Int) = editMetrics { it.copy(metricOrder = moveMetric(it.metricOrder, it.metricHidden, id, delta)) }
+    fun hideMetric(id: MetricId) = editMetrics { it.copy(metricHidden = it.metricHidden + id) }
+    /** Shown again at the end, where it is easy to find. */
+    fun showMetric(id: MetricId) = editMetrics { it.copy(metricHidden = it.metricHidden - id, metricOrder = normalizedOrder(it.metricOrder) - id + id) }
 
     fun wake(server: Server) = pcAction(server.id, PcBusy.WAKING) { c.pc.wake(server) }
     fun suspendPc(server: Server) = pcAction(server.id, PcBusy.SUSPENDING) { c.pc.suspend(c.status.route(server)) }

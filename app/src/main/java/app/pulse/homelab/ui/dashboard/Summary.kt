@@ -25,6 +25,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.pulse.homelab.net.Metrics
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import app.pulse.homelab.R
+import app.pulse.homelab.data.MetricId
 import app.pulse.homelab.ui.theme.statusColors
 import kotlin.math.roundToInt
 
@@ -64,43 +82,125 @@ fun SummaryHero(state: DashboardState, subtitle: String, onOpenAlerts: () -> Uni
     }
 }
 
-/** Totals over the machines that report stats; empty when none do. */
+/** The metric tiles: order and visibility come from settings. Hold a tile to edit; in edit mode each tile moves or hides, and hidden ones can be added back. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun StatGrid(state: DashboardState, modifier: Modifier = Modifier) {
-    val m = state.metrics.values.toList()
+fun StatGrid(
+    state: DashboardState, editing: Boolean, onEdit: () -> Unit,
+    onMove: (MetricId, Int) -> Unit, onHide: (MetricId) -> Unit, onShow: (MetricId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reporting = state.servers.mapNotNull { s -> state.metrics[s.id]?.let { s to it } }
+    val m = reporting.map { it.second }
     val latencies = state.results.values.filterIsInstance<app.pulse.homelab.net.Reach.Up>().map { it.latencyMs }
-    val stats = buildList {
-        if (m.isNotEmpty()) {
-            add("CPU" to "${m.map { it.cpuPct }.average().roundToInt()}% avg")
-            val used = m.sumOf { it.memUsedKb }; val tot = m.sumOf { it.memTotalKb }
-            add("Memory" to "${Metrics.gb(used)} / ${Metrics.gb(tot)} GB")
-            m.mapNotNull { it.tempC }.maxOrNull()?.let { add("Hottest" to "$it °C") }
+    val temp = m.mapNotNull { it.tempC }.maxOrNull()
+    fun has(id: MetricId) = when (id) {
+        MetricId.CPU, MetricId.MEMORY, MetricId.DOWNLOAD, MetricId.UPLOAD -> m.isNotEmpty()
+        MetricId.HOTTEST -> temp != null
+        MetricId.RESPONSE -> latencies.isNotEmpty()
+    }
+    val s = state.settings
+    val tiles = visibleMetrics(s.metricOrder, s.metricHidden).filter(::has)
+    val hidden = normalizedOrder(s.metricOrder).filter { it in s.metricHidden }
+    if (tiles.isEmpty() && !(editing && hidden.isNotEmpty())) return
+    val cs = MaterialTheme.colorScheme
+    val palette = listOf(cs.primary, cs.tertiary, cs.secondary, cs.error)
+    fun colour(i: Int) = palette[i % palette.size]
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEach { pair ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { id ->
+                    val edit = if (editing) TileEdit(
+                        earlier = if (tiles.indexOf(id) > 0) ({ onMove(id, -1) }) else null,
+                        later = if (tiles.indexOf(id) < tiles.lastIndex) ({ onMove(id, +1) }) else null,
+                        hide = { onHide(id) },
+                    ) else null
+                    MetricTile(id.label, onHold = if (editing) null else onEdit, edit = edit, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        when (id) {
+                            MetricId.CPU -> {
+                                val pct = m.map { it.cpuPct }
+                                Donut(
+                                    track = cpuSlots(pct.size),
+                                    arcs = cpuArcs(pct).mapIndexed { i, a -> a to colour(i) },
+                                    centre = "${pct.average().roundToInt()}%",
+                                )
+                                reporting.forEachIndexed { i, (srv, x) -> LegendRow(colour(i), srv.name, "${x.cpuPct.roundToInt()}%") }
+                            }
+                            MetricId.MEMORY -> {
+                                val total = m.sumOf { it.memTotalKb }; val used = m.sumOf { it.memUsedKb }
+                                Donut(
+                                    track = listOf(Arc(0f, 1f)),
+                                    arcs = memoryArcs(m.map { it.memUsedKb }, total).mapIndexed { i, a -> a to colour(i) },
+                                    centre = "${if (total > 0) (used * 100 / total) else 0}%",
+                                )
+                                reporting.forEachIndexed { i, (srv, x) -> LegendRow(colour(i), srv.name, "${Metrics.gb(x.memUsedKb)}/${Metrics.gb(x.memTotalKb)} GB") }
+                            }
+                            MetricId.HOTTEST -> Text("$temp °C", style = MaterialTheme.typography.titleMedium)
+                            MetricId.RESPONSE -> Text("${latencies.average().roundToInt()} ms avg", style = MaterialTheme.typography.titleMedium)
+                            MetricId.DOWNLOAD -> Text(Metrics.rate(m.sumOf { it.rxBps }), style = MaterialTheme.typography.titleMedium)
+                            MetricId.UPLOAD -> Text(Metrics.rate(m.sumOf { it.txBps }), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+                if (pair.size == 1) Box(Modifier.weight(1f))
+            }
         }
-        // Response sits before the network pair, so Download and Upload share the last row.
-        if (latencies.isNotEmpty()) add("Response" to "${latencies.average().roundToInt()} ms avg")
-        if (m.isNotEmpty()) {
-            add("Download" to Metrics.rate(m.sumOf { it.rxBps }))
-            add("Upload" to Metrics.rate(m.sumOf { it.txBps }))
+        if (editing && hidden.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            hidden.forEach { id -> androidx.compose.material3.AssistChip(onClick = { onShow(id) }, label = { Text("+ ${id.label}") }) }
         }
     }
-    if (stats.isEmpty()) return
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        stats.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f)) }
-                if (pair.size == 1) Box(Modifier.weight(1f))
+}
+
+private class TileEdit(val earlier: (() -> Unit)?, val later: (() -> Unit)?, val hide: () -> Unit)
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MetricTile(label: String, onHold: (() -> Unit)?, edit: TileEdit?, modifier: Modifier, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Card(
+        shape = shape,
+        modifier = modifier.clip(shape).combinedClickable(onClick = {}, onLongClick = onHold, onLongClickLabel = "Edit metrics"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            content()
+            if (edit != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                listOf(edit.earlier to 0f, edit.later to 180f).forEach { (move, turn) ->
+                    androidx.compose.material3.FilledTonalIconButton(onClick = { move?.invoke() }, enabled = move != null) {
+                        androidx.compose.material3.Icon(painterResource(R.drawable.ic_arrow_back), "Move $label ${if (turn == 0f) "earlier" else "later"}", Modifier.rotate(turn))
+                    }
+                }
+                androidx.compose.material3.TextButton(onClick = edit.hide) { Text("Hide") }
             }
         }
     }
 }
 
+/** A ring: [track] segments in a faint colour, [arcs] drawn over them, [centre] text inside. */
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier) {
-    Card(shape = RoundedCornerShape(20.dp), modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleMedium)
+private fun Donut(track: List<Arc>, arcs: List<Pair<Arc, Color>>, centre: String) {
+    val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
+    Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 12.dp.toPx()
+            val topLeft = Offset(stroke / 2, stroke / 2)
+            val box = Size(size.width - stroke, size.height - stroke)
+            fun draw(a: Arc, c: Color) {
+                if (a.sweep > 0f) drawArc(c, -90f + a.start * 360f, a.sweep * 360f, false, topLeft, box, style = Stroke(stroke))
+            }
+            track.forEach { draw(it, trackColor) }
+            arcs.forEach { draw(it.first, it.second) }
         }
+        Text(centre, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun LegendRow(colour: Color, name: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(8.dp).background(colour, CircleShape))
+        Text("$name $value", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
