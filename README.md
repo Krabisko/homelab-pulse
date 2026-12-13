@@ -1,15 +1,24 @@
 # Homelab Pulse
 
-An Android 17+ app (Material 3 Expressive, Material You colors, Material Symbols icons) that:
+An Android 17+ app (Material 3 Expressive, Material You colors, Material Symbols icons) for watching and controlling a homelab:
 
-- shows whether your machines are up: system `ping`, falling back to a TCP port check
-- groups them as computers, servers, VMs and network gear, as tiles or as a host tree (Settings)
-- shows CPU, RAM, temperature and network for Linux machines set up with the PC or relay script
-- wakes any number of PCs: LAN broadcast at home, or a relay (Proxmox) over SSH when you're away
-- suspends PCs over SSH (`sudo systemctl suspend`, locked down with a forced command)
-- adds a home-screen widget and a Quick Settings tile
+- shows whether your machines are up: system `ping`, falling back to a TCP port check, as tiles or a host tree
+- shows CPU, RAM, temperature and network for Linux machines set up with the PC or relay script, in tiles and donuts you can reorder and hide
+- wakes PCs by LAN broadcast at home, or through a relay (Proxmox) over SSH when you're away, and suspends them over SSH (forced command)
+- reads one status line from services: Proxmox (guests, with start/stop buttons), OPNsense, TrueNAS, Pi-hole (with pause), Jellyfin, Plex, Home Assistant, Sonarr, Radarr, UPS (NUT)
+- runs your own one-tap actions on a machine (root, from a folder only root can write to)
+- alerts when a machine stays down, and keeps 30 days of uptime and incidents
+- scans the LAN for machines to add, opens an SSH session in Termux, backs up and restores your setup
+- supports several homelabs on separate networks (off by default, Settings → Advanced)
+- adds a home-screen widget, Quick Settings tiles, an app lock and optional haptics
+
+No account and no cloud: everything stays on the phone. Keys and tokens are encrypted with the Android Keystore and are not in backups.
 
 Status is checked every 30 seconds while the app is open, when you tap refresh on the widget, and about every 15 minutes in the background (for the widget and for "machine down" alerts on machines where you turned them on).
+
+## Versions
+
+`master` is the latest release (1.1.1, tag `v1.1.1`). The `1.0` branch is the earlier 1.0.0-beta line.
 
 ## Build
 

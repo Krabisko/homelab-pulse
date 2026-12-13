@@ -2,7 +2,7 @@
 
 The app walks you through setup: **dashboard → ? (Setup and help)**. This page is the same guide, plus what the scripts do.
 
-Pulse never stores a password. It makes three Ed25519 keys on the phone (wake, suspend, stats). On each machine every key is locked to **one forced command**, so a stolen phone key can only wake PCs, suspend a PC, or read its stats.
+Pulse never stores a password. It makes four Ed25519 keys on the phone (wake, suspend, stats, actions). On each machine every key is locked to **one forced command**, so a stolen phone key can only wake PCs, suspend a PC, read its stats, or run an action you wrote on that machine.
 
 ## 1. Each PC: PC setup script
 
@@ -51,7 +51,7 @@ At home the phone broadcasts the magic packet itself. Away from home, over the V
 
 The app sends the PC's MAC as the SSH command. There's no list of allowed MACs: anything on the LAN can already send a wake packet, so the strict format check is the boundary that matters. Adding a PC needs no change on the relay.
 
-Put the IP it prints into **Settings → Wake relay**. To see Proxmox's own stats, set its SSH user to `pulsewake` on its edit screen.
+Put the IP it prints into **Settings → Wake and relay**. To see Proxmox's own stats, set its SSH user to `pulsewake` on its edit screen.
 
 **Upgrading from v0.1:** the old relay line had one MAC built in and ignored the app. The app now insists on the `pulse-wake ok <MAC>` reply and says "The relay is outdated" until you run the relay script again.
 
@@ -73,10 +73,33 @@ Delete the line from `authorized_keys`, or use **Setup and help → Replace the 
 
 On a machine's edit screen, **Monitoring → Service status** shows one line from a service on it. Use a read-only token where the service allows it. Tokens stay on the phone, encrypted, and are not in backups.
 
-- **Proxmox:** an API token as `user@pam!name=secret`. Role `PVEAuditor` reads guests; add `PVEVMUser` to use the Start, Shutdown, Reboot and Stop buttons on the Guests screen.
-- **OPNsense:** an API key and secret as `key:secret` (System → Access → Users). Also names devices in **Scan network**.
-- **TrueNAS:** an API key from a user with the Readonly Admin role. It is read over the JSON-RPC WebSocket (`wss://host/api/current`), so it needs a recent TrueNAS; the old REST API (`/api/v2.0`) is not used.
+The three formats differ. The app shows the format under the token box and refuses to save one that is clearly wrong.
+
+| Service | Paste | Example |
+|---|---|---|
+| Proxmox | `user@realm!token-name=secret`: the user, `!`, the token's name, `=`, the secret | `pulse@pve!phone=<secret>` |
+| OPNsense | `key:secret`: the two values from the downloaded key file, joined by a colon. Leave out the `key=` and `secret=` labels | `<key>:<secret>` |
+| TrueNAS | the whole API key. It starts with the key's own number and a dash (`1-…`, `2-…`) | `1-<key>` |
+
+- **Proxmox:** make a user (for example `pulse@pve`, no password) and a token with **Privilege Separation** on. Give both the user and the token the `PVEAuditor` role on `/`; with privilege separation the token reads nothing without its own grant. Add `PVEVMUser` to use the Start, Shutdown, Reboot and Stop buttons on the Guests screen. The secret is shown once.
+- **OPNsense:** make a user with only the privileges `System: Gateways` (gateway status) and `Diagnostics: ARP Table` (names in **Scan network**), then use the key icon on its row to download the key file. `System: Gateways` is a page privilege, so it is not strictly read-only.
+- **TrueNAS:** make a user with only the Readonly Admin role, then an API key for it (Credentials → Users → API Keys). It is read over the JSON-RPC WebSocket (`wss://host/api/current`), so it needs a recent TrueNAS; the old REST API (`/api/v2.0`) is not used.
 - **https certificates:** a normal certificate is checked the normal way. A self-signed one is accepted the first time and remembered; if you replace it on purpose, tap **Forget remembered certificate** on that machine.
 - **Address away from home:** a second address (for example the WireGuard IP) used for checks, stats, Guests, Actions and Suspend when the home address does not answer.
 - **Docker:** the actions setup script adds `docker-ps`, `docker-prune`, and `docker-logs-<name>` and `docker-restart-<name>` for each container found. Run the script again to pick up new containers.
 - **Alerts:** a failed machine is re-checked 30 seconds apart inside the same background run. The **Alerts** tab can silence alerts for 1, 4 or 24 hours; a machine still down afterwards alerts on the next check.
+
+## One-tap actions
+
+**Setup and help** has an Actions script for each machine (and one for the relay's user). It installs `pulse-run`, which runs a file you put in `/etc/homelab-pulse/actions` (owned by root, executable; line 2 is the description shown in the app). The phone can only send `list`, `show NAME` or `run NAME`; names are limited to letters, digits, `.`, `_` and `-`, and a run stops after 60 seconds. Turn on **One-tap actions** on the machine's edit screen, with its SSH user.
+
+By default tapping an action asks first, showing what it will run. **Settings → Advanced → Ask before running actions** turns that off: a tap then runs the action as root at once, and holding it shows the same details.
+
+## Dashboard, homelabs and the rest (1.1)
+
+- **Metric tiles:** the top of the dashboard shows CPU and Memory as donuts (one colour per machine) and Hottest, Response, Download and Upload as tiles. Hold a tile, or tap the pencil button, to move tiles with the arrows, hide them, or add hidden ones back with **Add metric**.
+- **Multiple homelabs** (off by default): **Settings → Advanced → Multiple homelabs**. Each homelab has its own machines, title and wake relay, for separate networks. Only the active one is shown and checked. A **Switch** button appears on the dashboard once there are two. Deleting a homelab deletes its machines, tokens and history.
+- **App lock:** **Settings → Security**. Turning it on or off asks for your fingerprint or screen lock. The widget and the Quick Settings tiles are not locked.
+- **Haptics:** **Settings → Appearance → Haptic feedback**. They follow Android's own touch feedback switch and strength.
+- **Backup:** **Settings → Backup and restore** exports machines, homelabs and settings as JSON. Keys, tokens and pinned host keys stay on the phone.
+

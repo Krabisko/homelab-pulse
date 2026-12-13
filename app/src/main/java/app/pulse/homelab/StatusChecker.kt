@@ -63,6 +63,9 @@ class StatusChecker(
 
     private val serviceCache = java.util.concurrent.ConcurrentHashMap<Long, Pair<Long, String>>()
 
+    /** Drops the remembered service line, so a new token or address shows its result now, not after up to a minute. */
+    fun forgetService(id: Long) { serviceCache.remove(id) }
+
     /** Services are read at most once a minute: the dashboard polls faster than that. */
     private suspend fun service(srv: Server, now: Long): String? {
         serviceCache[srv.id]?.takeIf { now - it.first < 60_000 }?.let { return it.second }

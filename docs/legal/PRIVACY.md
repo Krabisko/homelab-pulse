@@ -1,5 +1,5 @@
 Privacy Policy
-Homelab Pulse 1.1 beta. Last updated: 12 December 2026.
+Homelab Pulse 1.1.1. Last updated: 13 December 2026.
 
 Short version: Homelab Pulse does not collect, send or share any personal data with the developer or anyone else. Everything stays on your phone and talks only to the machines you add.
 

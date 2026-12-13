@@ -396,6 +396,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                         if (existing != null && token.isBlank() && (connector?.name.orEmpty() != existing!!.connector || connectorUrl.trim() != existing!!.connectorUrl)) c.secrets.delete("svc_$id")
                         if (connector?.needsToken == true && token.isNotBlank()) c.secrets.put("svc_$id", token.toByteArray())
                         if (connector == null) c.secrets.delete("svc_$id")
+                        c.status.forgetService(id)
                         onDone()
                     }
                 },

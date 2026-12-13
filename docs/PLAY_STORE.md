@@ -19,6 +19,6 @@ Not submitted yet: waiting for Play developer verification. Everything the conso
 ## App content answers
 - Ads: no. Account needed: no. Target audience: 18+, not for children. Content rating: no violence, no user content, no purchases.
 - Data safety: data collected: none. Data shared: none. Encrypted in transit: not applicable (nothing sent to the developer). Deletion: uninstall.
-- Permissions: INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, ACCESS_LOCAL_NETWORK. None needs a declaration form.
+- Permissions: INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, ACCESS_LOCAL_NETWORK, POST_NOTIFICATIONS (machine-down alerts), USE_BIOMETRIC (app lock) and `com.termux.permission.RUN_COMMAND` (Open terminal; works only if the user also allows it in Termux). None needs a declaration form.
 - No sensitive-permission, background-location or foreground-service declarations: the app uses none.
 - Government app / financial / health: no.

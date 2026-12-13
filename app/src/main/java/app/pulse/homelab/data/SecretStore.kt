@@ -20,7 +20,10 @@ class SecretStore(context: Context) {
     fun put(name: String, plain: ByteArray) {
         val c = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val out = c.iv + c.doFinal(plain)
-        File(dir, "$name.enc").writeBytes(out)
+        // Written beside the real file and renamed over it: a crash half-way must not leave a cut-off key or token behind.
+        val tmp = File(dir, "$name.enc.tmp")
+        tmp.writeBytes(out)
+        if (!tmp.renameTo(File(dir, "$name.enc"))) { tmp.delete(); error("Could not save $name") }
     }
 
     fun get(name: String): ByteArray? {
