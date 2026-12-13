@@ -80,4 +80,19 @@ class BackupTest {
         assertEquals(null, app.pulse.homelab.data.Connector.TRUENAS.tokenProblem(""))
         assertEquals(null, app.pulse.homelab.data.Connector.JELLYFIN.tokenProblem("anything"))
     }
+
+    @Test fun restoreKeepsLockAndActiveLabAndAppliesTheActiveLabsOwnRelay() {
+        val cur = AppSettings(appLock = true, activeLabId = 2, multiLab = false)
+        val labA = app.pulse.homelab.data.Lab(id = 2, name = "Cabin", relayHost = "10.1.0.2")
+        val v2 = BackupFile(settings = AppSettings(appLock = false, activeLabId = 1, relayHost = "192.168.1.2", themeMode = app.pulse.homelab.data.ThemeMode.DARK),
+            servers = emptyList(), labs = listOf(app.pulse.homelab.data.Lab(id = 1, name = "Home"), labA))
+        val r = app.pulse.homelab.data.Backup.restoredSettings(v2, cur, labA)
+        assertEquals(true, r.appLock); assertEquals(2L, r.activeLabId); assertEquals(true, r.multiLab) // two labs in the file
+        assertEquals("10.1.0.2", r.relayHost); assertEquals("Cabin", r.title)
+        assertEquals(app.pulse.homelab.data.ThemeMode.DARK, r.themeMode)
+        // A version 1 file has no labs: its relay settings land in the lab in use.
+        val v1 = BackupFile(version = 1, settings = AppSettings(relayHost = "192.168.1.2", title = "Old"), servers = emptyList())
+        val r1 = app.pulse.homelab.data.Backup.restoredSettings(v1, cur, labA)
+        assertEquals("192.168.1.2", r1.relayHost); assertEquals("Old", r1.title); assertEquals(false, r1.multiLab)
+    }
 }

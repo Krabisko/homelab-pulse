@@ -369,9 +369,19 @@ private fun ActionsButton(server: Server, up: Boolean) {
     val guests = up && server.connector == app.pulse.homelab.data.Connector.PROXMOX.name
     val actions = server.actions && server.sshUser.isNotBlank() && up
     if (!guests && !actions) return
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (guests) TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { context.startActivity(app.pulse.homelab.ui.GuestsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Guests") }
-        if (actions) TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Actions") }
+    // Small tonal pills with an icon, like the other Material 3 Expressive buttons; they morph their corners while pressed.
+    val h = 40.dp
+    val pad = androidx.compose.material3.ButtonDefaults.ButtonWithIconContentPadding
+    val icon = androidx.compose.material3.ButtonDefaults.IconSize
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (guests) androidx.compose.material3.FilledTonalButton(
+            onClick = { context.startActivity(app.pulse.homelab.ui.GuestsActivity.intent(context, server.id)) },
+            shapes = androidx.compose.material3.ButtonDefaults.shapes(), modifier = Modifier.height(h), contentPadding = pad,
+        ) { Icon(painterResource(R.drawable.ic_stacks), null, Modifier.size(icon)); Spacer(Modifier.width(8.dp)); Text("Guests") }
+        if (actions) androidx.compose.material3.FilledTonalButton(
+            onClick = { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) },
+            shapes = androidx.compose.material3.ButtonDefaults.shapes(), modifier = Modifier.height(h), contentPadding = pad,
+        ) { Icon(painterResource(R.drawable.ic_deployed_code), null, Modifier.size(icon)); Spacer(Modifier.width(8.dp)); Text("Actions") }
     }
 }
 

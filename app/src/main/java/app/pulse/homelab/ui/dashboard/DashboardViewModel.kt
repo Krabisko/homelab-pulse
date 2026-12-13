@@ -67,8 +67,8 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardState())
 
     /** One round of checks; overlapping calls are skipped rather than queued. */
-    suspend fun refresh(showIndicator: Boolean = false) {
-        if (!checkLock.tryLock()) return
+    suspend fun refresh(showIndicator: Boolean = false, wait: Boolean = false) {
+        if (wait) checkLock.lock() else if (!checkLock.tryLock()) return
         try {
             if (showIndicator) live.update { it.copy(refreshing = true) }
             val r = c.status.checkAll()
@@ -96,7 +96,7 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     fun switchLab(id: Long) = viewModelScope.launch {
         c.settings.setActiveLab(id)
         live.update { Live() }   // the old lab's results must not show under the new one
-        refresh(showIndicator = true)
+        refresh(showIndicator = true, wait = true)   // a check already running is for the old lab: wait for it, then check the new one
     }
 
     fun wake(server: Server) = pcAction(server.id, PcBusy.WAKING) { c.pc.wake(server) }

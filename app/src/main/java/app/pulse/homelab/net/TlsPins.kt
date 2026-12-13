@@ -19,6 +19,7 @@ import javax.net.ssl.X509TrustManager
 object TlsPins {
     private lateinit var prefs: SharedPreferences
     fun init(c: Context) { prefs = c.getSharedPreferences("tlspins", Context.MODE_PRIVATE) }
+    internal fun init(p: SharedPreferences) { prefs = p }
 
     /** host:port pairs whose certificate failed the normal check; they go straight to the pinned check. */
     val selfSigned: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()

@@ -67,8 +67,8 @@ class StatusWidget : GlanceAppWidget() {
     }
 }
 
-private val UP = ColorProvider(Color(0xFF34A853))
-private val DOWN = ColorProvider(Color(0xFFE5484D))
+// Same greens as the app's status colours; "down" follows the theme's error colour, like in the app.
+private val UP = androidx.glance.color.ColorProvider(day = Color(0xFF1B6D33), night = Color(0xFF7DDC8F))
 
 @Composable
 private fun Content(snap: StatusSnapshot, title: String) {
@@ -104,7 +104,7 @@ private fun Entry(e: StatusSnapshot.Entry) {
         Text(e.name, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), modifier = GlanceModifier.defaultWeight())
         Text(
             if (e.up) "${e.latencyMs ?: 0} ms" else "down",
-            style = TextStyle(color = if (e.up) GlanceTheme.colors.onSurfaceVariant else DOWN, fontSize = 12.sp),
+            style = TextStyle(color = if (e.up) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.error, fontSize = 12.sp),
         )
         if (e.canWake) {
             Spacer(GlanceModifier.width(8.dp))
@@ -119,7 +119,7 @@ private fun Entry(e: StatusSnapshot.Entry) {
 
 @Composable
 private fun Dot(up: Boolean) {
-    Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(if (up) UP else DOWN)) {}
+    Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(if (up) UP else GlanceTheme.colors.error)) {}
 }
 
 @Composable
