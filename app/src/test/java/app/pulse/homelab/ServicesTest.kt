@@ -122,4 +122,34 @@ class NutTargetTest {
         )
         assertEquals("TrueNAS: no pools", Services.truenasLine("[]", "[]"))
     }
+
+    /** Fake TrueNAS: accepts only key "good", answers pool.query and alert.list. */
+    private fun fakeTruenas(): okhttp3.mockwebserver.MockWebServer = okhttp3.mockwebserver.MockWebServer().apply {
+        enqueue(okhttp3.mockwebserver.MockResponse().withWebSocketUpgrade(object : okhttp3.WebSocketListener() {
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                val id = Regex(""""id":(\d+)""").find(text)!!.groupValues[1]
+                val result = when {
+                    "auth.login_with_api_key" in text -> if ("\"good\"" in text) "true" else "false"
+                    "pool.query" in text -> """[{"name":"NAS","status":"ONLINE"}]"""
+                    else -> """[{"dismissed":false}]"""
+                }
+                webSocket.send("""{"jsonrpc":"2.0","id":$id,"result":$result}""")
+            }
+        }))
+        start()
+    }
+
+    @Test fun truenasReadsPoolsAndAlertsOverWebSocket() {
+        val s = fakeTruenas()
+        val (pools, alerts) = Services.truenasRpc(s.url("/api/current").toString().replaceFirst("http", "ws"), "good", null)
+        assertEquals("TrueNAS: NAS online · 1 alert", Services.truenasLine(pools, alerts))
+        s.shutdown()
+    }
+
+    @Test fun truenasWrongKeyIs401() {
+        val s = fakeTruenas()
+        val e = runCatching { Services.truenasRpc(s.url("/api/current").toString().replaceFirst("http", "ws"), "bad", null) }.exceptionOrNull()
+        assertTrue(e is Services.HttpError && e.code == 401)
+        s.shutdown()
+    }
 }

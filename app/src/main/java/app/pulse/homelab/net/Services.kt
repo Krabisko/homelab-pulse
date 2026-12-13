@@ -35,7 +35,7 @@ object Services {
         return withContext(Dispatchers.IO) {
             runCatching { fetch(c, base, token.orEmpty(), s.host) }.getOrElse { e ->
                 when {
-                    e is HttpError && e.code == 404 && c == Connector.TRUENAS -> "TrueNAS: REST API not found (removed in newer versions)"
+                    e is HttpError && e.code == 404 && c == Connector.TRUENAS -> "TrueNAS: API not found (needs a newer version)"
                     e is HttpError && (e.code == 401 || e.code == 403) -> "${c.label}: wrong token"
                     e is HttpError -> "${c.label}: HTTP ${e.code}"
                     else -> "${c.label}: no answer"
@@ -70,10 +70,7 @@ object Services {
         Connector.NUT -> nutTarget(base, host, c.defaultPort).let { (h, p) -> nut(h, p) }
         Connector.PROXMOX -> proxmoxGuests(base, token).let { g -> "Proxmox: ${g.count { it.running }}/${g.size} guests running" }
         Connector.OPNSENSE -> opnsenseLine(get("$base/api/routes/gateway/status", basic(token)))
-        Connector.TRUENAS -> {
-            val h = mapOf("Authorization" to "Bearer $token")
-            truenasLine(get("$base/api/v2.0/pool", h), get("$base/api/v2.0/alert/list", h))
-        }
+        Connector.TRUENAS -> truenas(base, token).let { (pools, alerts) -> truenasLine(pools, alerts) }
     }
 
     /** "OPNsense: 1/2 gateways online" from the gateway status reply. */
@@ -90,6 +87,45 @@ object Services {
         }
         val alerts = json.parseToJsonElement(alertsText).jsonArray.count { it.jsonObject["dismissed"]?.jsonPrimitive?.contentOrNull != "true" }
         return "TrueNAS: ${pools.ifBlank { "no pools" }}" + if (alerts > 0) " · $alerts alert${if (alerts > 1) "s" else ""}" else ""
+    }
+
+    /** Pools and alerts as JSON text, over the JSON-RPC WebSocket (REST is gone in newer TrueNAS). Same certificate rule as [request]. */
+    private fun truenas(base: String, token: String): Pair<String, String> {
+        val url = base.replaceFirst("http", "ws") + "/api/current"
+        val key = TlsPins.key(URL(base))
+        if (base.startsWith("https") && key !in TlsPins.selfSigned) {
+            try { return truenasRpc(url, token, null) } catch (_: javax.net.ssl.SSLException) { TlsPins.selfSigned += key }
+        }
+        return truenasRpc(url, token, key.takeIf { base.startsWith("https") })
+    }
+
+    /** Logs in with the API key, then asks `pool.query` and `alert.list`. A refused key throws [HttpError] 401. */
+    internal fun truenasRpc(url: String, token: String, pinKey: String?): Pair<String, String> {
+        val client = okhttp3.OkHttpClient.Builder().connectTimeout(2500, java.util.concurrent.TimeUnit.MILLISECONDS).readTimeout(3000, java.util.concurrent.TimeUnit.MILLISECONDS).apply {
+            if (pinKey != null) sslSocketFactory(TlsPins.factory(pinKey), TlsPins.trust(pinKey)).hostnameVerifier { _, _ -> true }
+        }.build()
+        val done = java.util.concurrent.CompletableFuture<Pair<String, String>>()
+        val results = HashMap<Int, String>()
+        fun call(ws: okhttp3.WebSocket, id: Int, method: String, params: String) =
+            ws.send("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}""")
+        val ws = client.newWebSocket(okhttp3.Request.Builder().url(url).build(), object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) { call(webSocket, 1, "auth.login_with_api_key", JsonArray(listOf(JsonPrimitive(token))).toString()) }
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                val m = json.parseToJsonElement(text).jsonObject
+                val id = m["id"]?.jsonPrimitive?.intOrNull ?: return
+                val r = m["result"]
+                when {
+                    id == 1 && r?.jsonPrimitive?.contentOrNull != "true" -> done.completeExceptionally(HttpError(401))
+                    id == 1 -> { call(webSocket, 2, "pool.query", "[]"); call(webSocket, 3, "alert.list", "[]") }
+                    m["error"] != null -> done.completeExceptionally(HttpError(500))
+                    else -> { results[id] = r.toString(); if (results.size == 2) done.complete(results.getValue(2) to results.getValue(3)) }
+                }
+            }
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) { done.completeExceptionally(response?.let { HttpError(it.code) } ?: t) }
+        })
+        try { return done.get(6, java.util.concurrent.TimeUnit.SECONDS) }
+        catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+        finally { ws.cancel(); client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll() }
     }
 
     fun baseUrl(s: Server, c: Connector) = s.connectorUrl.trim().trimEnd('/').ifBlank { "${if (c.https) "https" else "http"}://${s.host}:${c.defaultPort}" }

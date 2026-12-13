@@ -61,7 +61,9 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.jsch)
     implementation(libs.bcprov)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.coroutines.test)
 }

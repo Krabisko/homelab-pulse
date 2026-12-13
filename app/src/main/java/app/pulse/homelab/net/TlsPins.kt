@@ -26,16 +26,16 @@ object TlsPins {
     fun key(u: URL) = "${u.host}:${if (u.port > 0) u.port else u.defaultPort}"
     fun forget(url: String) = runCatching { val k = key(URL(url)); prefs.edit().remove(k).apply(); selfSigned -= k }
 
-    fun factory(key: String): SSLSocketFactory = SSLContext.getInstance("TLS").apply {
-        init(null, arrayOf<TrustManager>(object : X509TrustManager {
-            override fun checkClientTrusted(c: Array<X509Certificate>?, t: String?) {}
-            override fun checkServerTrusted(c: Array<X509Certificate>?, t: String?) {
-                val fp = MessageDigest.getInstance("SHA-256").digest(c!![0].encoded).joinToString("") { "%02x".format(it) }
-                val old = prefs.getString(key, null)
-                if (old == null) prefs.edit().putString(key, fp).apply()
-                else if (old != fp) throw CertificateException("certificate changed")
-            }
-            override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
-        }), null)
-    }.socketFactory
+    fun trust(key: String): X509TrustManager = object : X509TrustManager {
+        override fun checkClientTrusted(c: Array<X509Certificate>?, t: String?) {}
+        override fun checkServerTrusted(c: Array<X509Certificate>?, t: String?) {
+            val fp = MessageDigest.getInstance("SHA-256").digest(c!![0].encoded).joinToString("") { "%02x".format(it) }
+            val old = prefs.getString(key, null)
+            if (old == null) prefs.edit().putString(key, fp).apply()
+            else if (old != fp) throw CertificateException("certificate changed")
+        }
+        override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
+    }
+
+    fun factory(key: String): SSLSocketFactory = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(trust(key)), null) }.socketFactory
 }
