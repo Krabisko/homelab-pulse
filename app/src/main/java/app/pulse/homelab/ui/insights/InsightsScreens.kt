@@ -56,6 +56,7 @@ import app.pulse.homelab.data.Server
 import app.pulse.homelab.net.Reach
 import app.pulse.homelab.ui.dashboard.DashboardState
 import app.pulse.homelab.ui.icon
+import app.pulse.homelab.ui.itemMotion
 import app.pulse.homelab.ui.theme.statusColors
 import java.text.DateFormat
 import java.util.Date
@@ -171,9 +172,9 @@ fun AlertsScreen(c: AppContainer, state: DashboardState, onEditServer: (Long) ->
             else if (resolvedTab && resolved.isEmpty()) Empty("Nothing resolved yet", "Outages from the last 30 days show here.")
             else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!resolvedTab) items(active, key = { it.first.id }) { (s, since) ->
-                    AlertCard(s, "Down for ${span(System.currentTimeMillis() - since)}", "since ${stamp(since)}", colors.downContainer, colors.onDownContainer) { onEditServer(s.id) }
+                    AlertCard(s, "Down for ${span(System.currentTimeMillis() - since)}", "since ${stamp(since)}", colors.downContainer, colors.onDownContainer, itemMotion()) { onEditServer(s.id) }
                 } else items(resolved, key = { "${it.server.id}-${it.start}" }) { o ->
-                    AlertCard(o.server, "Was down ${span(o.end!! - o.start)}", stamp(o.start), MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface) { onEditServer(o.server.id) }
+                    AlertCard(o.server, "Was down ${span(o.end!! - o.start)}", stamp(o.start), MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface, itemMotion()) { onEditServer(o.server.id) }
                 }
             }
         }
@@ -196,10 +197,10 @@ private fun SilenceRow() {
 }
 
 @Composable
-private fun AlertCard(s: Server, title: String, detail: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+private fun AlertCard(s: Server, title: String, detail: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
-        shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(24.dp), modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(painterResource(s.type.icon), null, Modifier.size(28.dp))
@@ -254,7 +255,7 @@ private fun Overview(state: DashboardState, checks: Map<Long, List<Check>>, now:
         items(state.servers, key = { it.id }) { s ->
             val rows = checks[s.id].orEmpty()
             val d7 = History.uptimePct(rows, now - 7 * DAY)
-            Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().clickable { onEditServer(s.id) }) {
+            Card(shape = RoundedCornerShape(24.dp), modifier = itemMotion().fillMaxWidth().clickable { onEditServer(s.id) }) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(painterResource(s.type.icon), null, Modifier.size(24.dp))
@@ -295,7 +296,7 @@ private fun Timeline(outages: List<Outage>) {
     if (events.isEmpty()) return Empty("No incidents", "Nothing went down in the last 30 days.")
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(events, key = { "${it.second.id}-${it.first}-${it.third}" }) { (at, s, up) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(itemMotion(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(12.dp).background(if (up) colors.up else colors.down, CircleShape))
                 Column {
                     Text("${s.name} ${if (up) "back up" else "went down"}", style = MaterialTheme.typography.bodyLarge)

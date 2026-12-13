@@ -1,7 +1,9 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 
 package app.pulse.homelab.ui.actions
 
+import app.pulse.homelab.ui.SubPage
+import app.pulse.homelab.ui.itemMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,17 +72,12 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
         scope.launch { result = a.name to c.actions.run(s, a.name); running = null }
     }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(server?.name?.let { "$it actions" } ?: "Actions") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") } },
-        )
-    }) { padding ->
+    SubPage(title = server?.name?.let { "$it actions" } ?: "Actions", onBack = onBack) { padding ->
         val l = list
         LazyColumn(Modifier.padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 when {
-                    l == null -> CircularProgressIndicator()
+                    l == null -> LoadingIndicator()
                     l.isFailure -> Text(
                         "Could not read the actions: ${l.exceptionOrNull()?.message}. Run the Actions setup script from Setup and help on this machine.",
                         color = MaterialTheme.colorScheme.error,
@@ -89,13 +86,13 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                     else -> Text(if (ask) "Tap an action to run it on the machine. It asks first." else "Tap an action to run it now. Hold one to see what it does.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            items(l?.getOrNull().orEmpty()) { a ->
+            items(l?.getOrNull().orEmpty(), key = { it.name }) { a ->
                 val shape = RoundedCornerShape(24.dp)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     shape = shape,
                     // Hold always shows what the action does; tap runs it at once when asking is switched off.
-                    modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(
+                    modifier = itemMotion().fillMaxWidth().clip(shape).combinedClickable(
                         onClick = { if (running == null) { if (ask) confirm = a else run(a) } },
                         onLongClick = { if (running == null) confirm = a }, onLongClickLabel = "Show what it does",
                     ),
@@ -103,7 +100,7 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                     Column(Modifier.padding(16.dp)) {
                         Text(a.name, style = MaterialTheme.typography.titleMedium)
                         if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (running == a.name) CircularProgressIndicator(Modifier.padding(top = 8.dp))
+                        if (running == a.name) LoadingIndicator(Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -132,7 +129,7 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                     }
                     val sc = script
                     when {
-                        sc == null -> TextButton(onClick = {
+                        sc == null -> TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = {
                             val s = server ?: return@TextButton
                             scope.launch { script = c.actions.show(s, a.name) }
                         }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Show what the script does") }
@@ -142,9 +139,9 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { confirm = null; run(a) }) { Text("Run") }
+                TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { confirm = null; run(a) }) { Text("Run") }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
 
@@ -161,7 +158,7 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                     Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton(onClick = { result = null }) { Text("Close") } },
+            confirmButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { result = null }) { Text("Close") } },
         )
     }
 }

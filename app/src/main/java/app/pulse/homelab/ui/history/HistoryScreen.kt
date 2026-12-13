@@ -2,6 +2,8 @@
 
 package app.pulse.homelab.ui.history
 
+import app.pulse.homelab.ui.SubPage
+import app.pulse.homelab.ui.itemMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,13 +43,8 @@ fun HistoryScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
         name = c.db.servers().get(serverId)?.name.orEmpty()
         rows = c.db.checks().since(serverId, System.currentTimeMillis() - History.KEEP_MS)
     }
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(name.ifBlank { "History" }) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") } },
-        )
-    }) { padding ->
-        val r = rows ?: return@Scaffold
+    SubPage(title = name.ifBlank { "History" }, onBack = onBack) { padding ->
+        val r = rows ?: return@SubPage
         val now = System.currentTimeMillis()
         val incidents = History.incidents(r).asReversed()
         LazyColumn(Modifier.padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -68,9 +65,9 @@ fun HistoryScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
                 Text("Incidents", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp))
                 if (incidents.isEmpty()) Text("None in the last 30 days.")
             }
-            items(incidents) { i ->
+            items(incidents, key = { it.start }) { i ->
                 val fmt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                Column {
+                Column(itemMotion()) {
                     Text(fmt.format(Date(i.start)))
                     Text(
                         if (i.end == null) "still down" else "down for ${duration(i.end - i.start)}",

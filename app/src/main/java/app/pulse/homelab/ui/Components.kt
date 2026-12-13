@@ -17,6 +17,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
@@ -66,4 +67,49 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
             ) { Text(label(o), maxLines = 1) }
         }
     }
+}
+
+/** A screen opened from another one: the same large collapsing bar as the main screens, with a back arrow. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SubPage(title: String, onBack: () -> Unit, content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit) {
+    val scroll = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    androidx.compose.material3.Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            androidx.compose.material3.LargeFlexibleTopAppBar(
+                title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    androidx.compose.material3.IconButton(onClick = onBack) {
+                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.pulse.homelab.R.drawable.ic_arrow_back), "Back")
+                    }
+                },
+                scrollBehavior = scroll,
+            )
+        },
+        content = content,
+    )
+}
+
+/** Rows of a lazy list that move, fade in and fade out with the expressive motion springs when the list changes. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun androidx.compose.foundation.lazy.LazyItemScope.itemMotion(): Modifier = Modifier.animateItem(
+    fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+    placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+    fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+)
+
+/** Show and hide with the expressive springs: size on the spatial spring, fades on the effects spring. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveVisibility(visible: Boolean, modifier: Modifier = Modifier, content: @Composable androidx.compose.animation.AnimatedVisibilityScope.() -> Unit) {
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    androidx.compose.animation.AnimatedVisibility(
+        visible, modifier,
+        enter = androidx.compose.animation.fadeIn(fade) + androidx.compose.animation.expandVertically(spatial),
+        exit = androidx.compose.animation.fadeOut(fade) + androidx.compose.animation.shrinkVertically(spatial),
+        content = content,
+    )
 }

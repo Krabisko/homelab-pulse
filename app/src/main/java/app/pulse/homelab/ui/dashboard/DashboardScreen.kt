@@ -171,7 +171,7 @@ fun DashboardScreen(
                 // Only people who turned on multiple homelabs and made a second one ever see this.
                 if (state.settings.multiLab && state.labs.size >= 2) LabSwitcher(state.labs, state.settings.activeLabId, vm::switchLab)
                 if (rawState.servers.size > 4) {
-                    TextButton(onClick = { searching = !searching; if (!searching) query = "" }) { Text(if (searching) "Close" else "Search") }
+                    TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { searching = !searching; if (!searching) query = "" }) { Text(if (searching) "Close" else "Search") }
                 }
                 IconButton(onClick = onAddServer) { Icon(painterResource(R.drawable.ic_add), contentDescription = "Add machine") }
                 IconButton(onClick = onOpenHelp) { Icon(painterResource(R.drawable.ic_help), contentDescription = "Setup and help") }
@@ -202,7 +202,7 @@ fun DashboardScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        val summary: @Composable () -> Unit = { SummaryBlock(state, nowState, onOpenAlerts, editing, { editing = true }, vm, Modifier.entrance(0, entering)) }
+        val summary: @Composable () -> Unit = { SummaryBlock(state, nowState, onOpenAlerts, editing, { editing = true }, vm, { m -> scope.launch { snackbar.showSnackbar(m) } }, Modifier.entrance(0, entering)) }
         val showSummary = query.isBlank() && rawState.servers.isNotEmpty()
         PullToRefreshBox(
             isRefreshing = state.refreshing,
@@ -297,9 +297,9 @@ fun DashboardScreen(
             title = { Text("Suspend ${pc.name}?") },
             text = { Text("Unsaved work stays in memory. You can wake it again from here.") },
             confirmButton = {
-                Button(onClick = { confirmSuspend = null; vm.suspendPc(pc) }) { Text("Suspend") }
+                Button(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { confirmSuspend = null; vm.suspendPc(pc) }) { Text("Suspend") }
             },
-            dismissButton = { TextButton(onClick = { confirmSuspend = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { confirmSuspend = null }) { Text("Cancel") } },
         )
     }
 }
@@ -309,11 +309,11 @@ private val LocalShowSpecs = androidx.compose.runtime.compositionLocalOf { true 
 
 /** Health ring, totals and services. Reads the clock itself so only this block redraws each second. */
 @Composable
-private fun SummaryBlock(state: DashboardState, now: androidx.compose.runtime.State<Long>, onOpenAlerts: () -> Unit, editing: Boolean, onEdit: () -> Unit, vm: DashboardViewModel, modifier: Modifier = Modifier) {
+private fun SummaryBlock(state: DashboardState, now: androidx.compose.runtime.State<Long>, onOpenAlerts: () -> Unit, editing: Boolean, onEdit: () -> Unit, vm: DashboardViewModel, onMessage: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SummaryHero(state, subtitle(state, now.value), onOpenAlerts)
         if (state.metrics.isNotEmpty() || state.results.isNotEmpty()) StatGrid(state, editing, onEdit, vm::moveMetric, vm::hideMetric, vm::showMetric)
-        if (state.services.isNotEmpty()) ServicesCard(state)
+        if (state.services.isNotEmpty()) ServicesCard(state, onMessage)
     }
 }
 
@@ -370,8 +370,8 @@ private fun ActionsButton(server: Server, up: Boolean) {
     val actions = server.actions && server.sshUser.isNotBlank() && up
     if (!guests && !actions) return
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (guests) TextButton(onClick = { context.startActivity(app.pulse.homelab.ui.GuestsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Guests") }
-        if (actions) TextButton(onClick = { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Actions") }
+        if (guests) TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { context.startActivity(app.pulse.homelab.ui.GuestsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Guests") }
+        if (actions) TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) }, contentPadding = PaddingValues(0.dp)) { Text("Actions") }
     }
 }
 
@@ -382,7 +382,7 @@ private fun ServiceLine(text: String?) {
 
 @Composable
 private fun MetricsLine(metrics: Metrics?, short: Boolean = false) {
-    AnimatedVisibility(metrics != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+    app.pulse.homelab.ui.ExpressiveVisibility(metrics != null) {
         // AnimatedVisibility keeps the last value on screen while it collapses.
         var last by remember { mutableStateOf(metrics) }
         if (metrics != null) last = metrics
@@ -489,7 +489,7 @@ private fun PcCard(
             }
             Spacer(Modifier.height(16.dp))
             if (!server.canWake) {
-                FilledTonalButton(onClick = onEdit) { Text("Add its MAC to wake it") }
+                FilledTonalButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = onEdit) { Text("Add its MAC to wake it") }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
@@ -530,7 +530,7 @@ private fun NoComputers(onSetup: () -> Unit, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
             Text("Add a Desktop or Laptop with its MAC address.", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
-            FilledTonalButton(onClick = onSetup) { Text("Set up wake and suspend") }
+            FilledTonalButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = onSetup) { Text("Set up wake and suspend") }
         }
     }
 }
@@ -712,7 +712,7 @@ private fun PermissionCard(onGrant: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onGrant) { Text("Allow") }
+            Button(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = onGrant) { Text("Allow") }
         }
     }
 }
@@ -763,7 +763,7 @@ private fun EmptyServers(onAdd: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Text("Add your PCs, Proxmox, OPNsense, VMs or anything with an IP.", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
-            FilledTonalButton(onClick = onAdd) { Text("Add server") }
+            FilledTonalButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = onAdd) { Text("Add server") }
         }
     }
 }
@@ -776,7 +776,7 @@ private fun Server.matches(q: String) = listOf(name, host, type.label, specs).an
 private fun LabSwitcher(labs: List<app.pulse.homelab.data.Lab>, active: Long, onSwitch: (Long) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) { Text("Switch") }
+        TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { open = true }) { Text("Switch") }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             labs.forEach { lab ->
                 androidx.compose.material3.DropdownMenuItem(

@@ -2,6 +2,8 @@
 
 package app.pulse.homelab.ui.discover
 
+import app.pulse.homelab.ui.SubPage
+import app.pulse.homelab.ui.itemMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,12 +56,7 @@ fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) 
         found = r.orEmpty().filter { it.ip !in known && it.hostname !in known }
         scanning = false
     }
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text("Scan network") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") } },
-        )
-    }) { padding ->
+    SubPage(title = "Scan network", onBack = onBack) { padding ->
         LazyColumn(Modifier.padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text(
@@ -73,8 +70,8 @@ fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) 
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            items(found) { f ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            items(found, key = { it.ip }) { f ->
+                Row(itemMotion().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(f.name, style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -82,7 +79,7 @@ fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) 
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    FilledTonalButton(onClick = { onAdd(f) }) { Text("Add") }
+                    FilledTonalButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { onAdd(f) }) { Text("Add") }
                 }
             }
         }

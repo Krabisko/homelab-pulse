@@ -131,7 +131,8 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
     val sshPortNum = sshPort.toIntOrNull()
     val macBytes = WakeOnLan.parseMac(mac)
     val macValid = mac.isBlank() || macBytes != null
-    val valid = name.isNotBlank() && host.isNotBlank() && portNum.isPort() && sshPortNum.isPort() && macValid
+    val tokenProblem = connector?.tokenProblem(token)
+    val valid = name.isNotBlank() && host.isNotBlank() && portNum.isPort() && sshPortNum.isPort() && macValid && tokenProblem == null
 
     // A new machine goes to the end of the order, not the front.
     fun draft() = (existing ?: Server(name = "", host = "", type = type, checkPort = 0,
@@ -157,9 +158,9 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                     IconButton(onClick = onDone) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") }
                 },
                 actions = {
-                    if (serverId == null) androidx.compose.material3.TextButton(onClick = onScan) { Text("Scan") }
+                    if (serverId == null) androidx.compose.material3.TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = onScan) { Text("Scan") }
                     if (existing != null) {
-                        androidx.compose.material3.TextButton(onClick = {
+                        androidx.compose.material3.TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = {
                             context.startActivity(app.pulse.homelab.ui.HistoryActivity.intent(context, existing!!.id))
                         }) { Text("History") }
                         IconButton(onClick = { confirmDelete = true }) {
@@ -235,7 +236,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             val hosts = others.filter { it.type.category != Category.COMPUTER }
-            AnimatedVisibility(type.category != Category.COMPUTER && hosts.isNotEmpty()) {
+            app.pulse.homelab.ui.ExpressiveVisibility(type.category != Category.COMPUTER && hosts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Section("Runs on")
                     Text(
@@ -295,11 +296,13 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 )
                 if (k.needsToken) PulseTextField(
                     value = token, onValueChange = { token = it.trim() }, label = { Text(if (hasToken) "Token (saved, type to replace)" else "Token") },
-                    supportingText = { Text(k.tokenHint + ". https remembers the first certificate it sees.") },
+                    placeholder = if (k.tokenExample.isNotBlank()) ({ Text(k.tokenExample) }) else null,
+                    isError = tokenProblem != null,
+                    supportingText = { Text(tokenProblem ?: (k.tokenHint + if (k.https) " https remembers the first certificate it sees." else "")) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 )
-                if (connectorUrl.startsWith("https") || (connectorUrl.isBlank() && k.https)) TextButton(
+                if (connectorUrl.startsWith("https") || (connectorUrl.isBlank() && k.https)) TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), 
                     onClick = { app.pulse.homelab.net.TlsPins.forget(connectorUrl.ifBlank { "https://${host.trim()}:${k.defaultPort}" }) },
                 ) { Text("Forget remembered certificate") }
             }
@@ -330,9 +333,9 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }
-            AnimatedVisibility(macBytes != null || host.isNotBlank()) {
+            app.pulse.homelab.ui.ExpressiveVisibility(macBytes != null || host.isNotBlank()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), 
                         onClick = {
                             scope.launch {
                                 testing = true
@@ -347,7 +350,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                         if (testing) LoadingIndicator(Modifier.size(20.dp))
                         else Text("Test wake through relay")
                     }
-                    OutlinedButton(
+                    OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), 
                         onClick = {
                             c.resetHostKey(host.trim(), sshPortNum ?: 22)
                             scope.launch { snackbar.showSnackbar("Host key forgotten. The next connection pins the new one.") }
@@ -376,7 +379,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 isError = termUser.isNotBlank() && !app.pulse.homelab.Terminal.validUser(termUser),
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            if (existing != null) OutlinedButton(
+            if (existing != null) OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), 
                 onClick = { app.pulse.homelab.Terminal.open(context, draft())?.let { m -> scope.launch { snackbar.showSnackbar(m) } } },
                 enabled = app.pulse.homelab.Terminal.validUser(termUser), modifier = Modifier.fillMaxWidth(),
             ) { Text("Open terminal") }
@@ -408,12 +411,12 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete ${existing?.name}?") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = {
                     confirmDelete = false
                     scope.launch { existing?.let { dao.delete(it); c.db.checks().deleteFor(it.id); c.secrets.delete("svc_${it.id}") }; onDone() }
                 }) { Text("Delete") }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
 }

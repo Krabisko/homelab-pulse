@@ -57,4 +57,27 @@ class BackupTest {
         assertEquals(app.pulse.homelab.data.WakeMethod.PROXMOX_SSH, s.wakeMethod); assertEquals(app.pulse.homelab.data.ThemeMode.DARK, s.themeMode)
         assertEquals(lab, s.toLab(2))
     }
+
+    @Test fun versionOneMachinesGoToTheLabInUse() {
+        val a = Server(id = 1, name = "a", host = "h", type = ServerType.OTHER, checkPort = 80)
+        val v1 = BackupFile(version = 1, settings = AppSettings(), servers = listOf(a))
+        assertEquals(listOf(5L), app.pulse.homelab.data.Backup.placeServers(v1, 5).map { it.homelabId })
+        val v2 = BackupFile(settings = AppSettings(), servers = listOf(a.copy(homelabId = 2)), labs = listOf(app.pulse.homelab.data.Lab(id = 2, name = "B")))
+        assertEquals(listOf(2L), app.pulse.homelab.data.Backup.placeServers(v2, 5).map { it.homelabId })
+    }
+
+    @Test fun tokenShapesPerService() {
+        assertEquals(null, app.pulse.homelab.data.Connector.PROXMOX.tokenProblem("pulse@pve!phone=0c1d-22"))
+        assertEquals(true, app.pulse.homelab.data.Connector.PROXMOX.tokenProblem("pulse@pve!phone") != null)
+        assertEquals(true, app.pulse.homelab.data.Connector.PROXMOX.tokenProblem("0c1d-22") != null)
+        assertEquals(null, app.pulse.homelab.data.Connector.OPNSENSE.tokenProblem("AbC+/12:xYz34"))
+        assertEquals(true, app.pulse.homelab.data.Connector.OPNSENSE.tokenProblem("key=AbC\nsecret=xYz") != null)
+        assertEquals(true, app.pulse.homelab.data.Connector.OPNSENSE.tokenProblem("key=AbC:secret=xYz") != null)
+        assertEquals(true, app.pulse.homelab.data.Connector.OPNSENSE.tokenProblem("AbCxYz") != null)
+        assertEquals(null, app.pulse.homelab.data.Connector.TRUENAS.tokenProblem("1-AbCd"))
+        assertEquals(null, app.pulse.homelab.data.Connector.TRUENAS.tokenProblem("12-AbCd"))
+        assertEquals(true, app.pulse.homelab.data.Connector.TRUENAS.tokenProblem("AbCd") != null)
+        assertEquals(null, app.pulse.homelab.data.Connector.TRUENAS.tokenProblem(""))
+        assertEquals(null, app.pulse.homelab.data.Connector.JELLYFIN.tokenProblem("anything"))
+    }
 }

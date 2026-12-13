@@ -14,6 +14,10 @@ object Backup {
     suspend fun export(db: ServerDao, labs: LabDao, settings: SettingsRepository): String =
         json.encodeToString(BackupFile(settings = settings.current(), servers = db.getAll(), labs = labs.getAll()))
 
+    /** A file without labs (version 1) has no say about them: its machines go to the lab in use, which may no longer be lab 1. */
+    fun placeServers(f: BackupFile, activeLabId: Long): List<Server> =
+        if (f.labs.isEmpty()) f.servers.map { it.copy(homelabId = activeLabId) } else f.servers
+
     /** True when [new] still points at the same hosts (home and away address) and service as [old], so its token and history still belong to it. */
     fun sameTarget(old: Server?, new: Server) = old != null && old.host == new.host && old.altHost == new.altHost && old.connector == new.connector && old.connectorUrl == new.connectorUrl
 
@@ -29,10 +33,10 @@ object Backup {
             if (!sameTarget(old, s)) { secrets.delete("svc_${s.id}"); checks.deleteFor(s.id) }
         }
         labs.upsertAll(f.labs)
-        db.upsertAll(f.servers)
+        val cur = settings.current()
+        db.upsertAll(placeServers(f, cur.activeLabId))
         // A restore must not switch the app lock on or off, nor move you to another lab. A version 2 file's lab values
         // are in its labs; its settings copy holds the lab that was active when it was made, so it must not overwrite this one's.
-        val cur = settings.current()
         val restored = f.settings.copy(appLock = cur.appLock, activeLabId = cur.activeLabId, multiLab = cur.multiLab || f.settings.multiLab || f.labs.size > 1)
         settings.save(if (f.version >= 2) labs.get(cur.activeLabId)?.let(restored::withLab) ?: restored else restored)
         return f.servers.size

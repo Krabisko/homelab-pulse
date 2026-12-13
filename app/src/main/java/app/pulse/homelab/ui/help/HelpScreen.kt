@@ -2,6 +2,7 @@
 
 package app.pulse.homelab.ui.help
 
+import app.pulse.homelab.ui.SubPage
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
@@ -92,16 +93,7 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
         relayProblem = if (relayScript == null) "Check the relay's SSH user and network interface in Settings." else null
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Setup and help") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), "Back") }
-                },
-            )
-        },
-    ) { padding ->
+    SubPage(title = "Setup and help", onBack = onBack) { padding ->
         Column(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -176,7 +168,7 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
                 Body("Makes new keys, for example if the phone was lost and found. Afterwards run the scripts on every machine again.")
                 var confirm by remember { mutableStateOf(false) }
                 LaunchedEffect(confirm) { if (confirm) { delay(3000); confirm = false } }
-                OutlinedButton(onClick = {
+                OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = {
                     if (!confirm) confirm = true
                     else scope.launch {
                         confirm = false
@@ -257,7 +249,7 @@ private fun Problem(title: String, content: @Composable () -> Unit) {
             Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = if (open) "Collapse" else "Expand",
                 modifier = Modifier.rotate(-90f + turn))
         }
-        AnimatedVisibility(open) {
+        app.pulse.homelab.ui.ExpressiveVisibility(open) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 content()
             }
@@ -283,22 +275,22 @@ private fun ScriptCard(title: String, script: String) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = {
+                FilledTonalButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, script))) }
                 }) {
                     Icon(painterResource(R.drawable.ic_content_copy), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp)); Text("Copy")
                 }
-                FilledTonalButton(onClick = {
+                FilledTonalButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, script)
                     context.startActivity(Intent.createChooser(send, title))
                 }) {
                     Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp)); Text("Share")
                 }
-                OutlinedButton(onClick = { shown = !shown }) { Text(if (shown) "Hide" else "Show") }
+                OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { shown = !shown }) { Text(if (shown) "Hide" else "Show") }
             }
-            AnimatedVisibility(shown) {
+            app.pulse.homelab.ui.ExpressiveVisibility(shown) {
                 SelectionContainer {
                     Text(script, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 }

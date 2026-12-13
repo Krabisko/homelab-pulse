@@ -94,7 +94,7 @@ fun StatGrid(
 ) {
     val reporting = state.servers.mapNotNull { s -> state.metrics[s.id]?.let { s to it } }
     val m = reporting.map { it.second }
-    val latencies = state.results.values.filterIsInstance<app.pulse.homelab.net.Reach.Up>().map { it.latencyMs }
+    val latencies = state.servers.mapNotNull { state.results[it.id] }.filterIsInstance<app.pulse.homelab.net.Reach.Up>().map { it.latencyMs }
     val temp = m.mapNotNull { it.tempC }.maxOrNull()
     fun has(id: MetricId) = when (id) {
         MetricId.CPU, MetricId.MEMORY, MetricId.DOWNLOAD, MetricId.UPLOAD -> m.isNotEmpty()
@@ -197,7 +197,7 @@ private fun MetricTile(label: String, onHold: (() -> Unit)?, edit: TileEdit?, mo
                         androidx.compose.material3.Icon(painterResource(R.drawable.ic_arrow_back), "Move $label ${if (turn == 0f) "earlier" else "later"}", Modifier.rotate(turn))
                     }
                 }
-                androidx.compose.material3.TextButton(onClick = edit.hide) { Text("Hide") }
+                androidx.compose.material3.TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = edit.hide) { Text("Hide") }
             }
         }
     }
@@ -232,7 +232,7 @@ private fun LegendRow(colour: Color, name: String, value: String) {
 
 /** One line per machine that has a service connector (Pi-hole queries, Jellyfin streams…). */
 @Composable
-fun ServicesCard(state: DashboardState, modifier: Modifier = Modifier) {
+fun ServicesCard(state: DashboardState, onMessage: (String) -> Unit, modifier: Modifier = Modifier) {
     val lines = state.servers.mapNotNull { s -> state.services[s.id]?.let { s.name to it } }
     if (lines.isEmpty()) return
     Card(shape = RoundedCornerShape(24.dp), modifier = modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -244,19 +244,19 @@ fun ServicesCard(state: DashboardState, modifier: Modifier = Modifier) {
                     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (state.servers.any { it.connector == app.pulse.homelab.data.Connector.PIHOLE.name }) PiholePause()
+            if (state.servers.any { it.connector == app.pulse.homelab.data.Connector.PIHOLE.name }) PiholePause(onMessage)
         }
     }
 }
 
 /** Pause ad blocking on all Pi-holes at once, or resume it. */
 @Composable
-private fun PiholePause() {
+private fun PiholePause(onMessage: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun go(sec: Int?) = scope.launch {
         val r = context.container.pausePihole(sec)
-        android.widget.Toast.makeText(context, if (r == "ok") (if (sec == null) "Blocking resumed" else "Blocking paused") else r, android.widget.Toast.LENGTH_LONG).show()
+        onMessage(if (r == "ok") (if (sec == null) "Blocking resumed" else "Blocking paused") else r)
     }
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(30 to "30 s", 300 to "5 min", 600 to "10 min").forEach { (s, l) -> androidx.compose.material3.AssistChip(onClick = { go(s) }, label = { Text("Pause $l") }) }

@@ -44,7 +44,7 @@ enum class ServerType(val label: String, val defaultPort: Int, val defaultScheme
 }
 
 /** Services Pulse can read one status line from. Names are stored in the database. */
-enum class Connector(val label: String, val defaultPort: Int, val needsToken: Boolean, val tokenHint: String, val https: Boolean = false) {
+enum class Connector(val label: String, val defaultPort: Int, val needsToken: Boolean, val tokenHint: String, val https: Boolean = false, val tokenExample: String = "") {
     PIHOLE("Pi-hole", 80, true, "Password or app password (v6) or API token (v5)"),
     JELLYFIN("Jellyfin", 8096, true, "API key (Dashboard → API Keys)"),
     PLEX("Plex", 32400, true, "X-Plex-Token"),
@@ -52,9 +52,25 @@ enum class Connector(val label: String, val defaultPort: Int, val needsToken: Bo
     SONARR("Sonarr", 8989, true, "API key (Settings → General)"),
     RADARR("Radarr", 7878, true, "API key (Settings → General)"),
     NUT("UPS (NUT)", 3493, false, ""),
-    PROXMOX("Proxmox", 8006, true, "API token as user@pam!name=secret (role PVEAuditor, plus PVEVMUser to use power buttons)", https = true),
-    OPNSENSE("OPNsense", 443, true, "API key and secret as key:secret (System → Access → Users)", https = true),
-    TRUENAS("TrueNAS", 443, true, "API key (read-only admin role)", https = true);
+    PROXMOX("Proxmox", 8006, true, "Write it as user@realm!token-name=secret: the user, !, the token's name, =, then the secret. Give the user and the token the PVEAuditor role (PVEVMUser too for the power buttons).", https = true, tokenExample = "pulse@pve!phone=<secret>"),
+    OPNSENSE("OPNsense", 443, true, "Write it as key:secret: the two values from the downloaded key file joined by a colon. Leave out the key= and secret= labels.", https = true, tokenExample = "<key>:<secret>"),
+    TRUENAS("TrueNAS", 443, true, "Paste the whole API key. It starts with the key's own number and a dash (1-…, 2-…). Use a user with the Readonly Admin role.", https = true, tokenExample = "1-<key>");
+
+    /** Why [token] cannot be right for this service, or null when it looks fine (or is empty). It only checks the shape, not whether the service accepts it. */
+    fun tokenProblem(token: String): String? {
+        val t = token.trim()
+        if (t.isEmpty()) return null
+        return when (this) {
+            PROXMOX -> if (Regex("""[^@!=\s]+@[^!=\s]+![^=\s]+=\S+""").matches(t)) null else "Use user@realm!token-name=secret, for example pulse@pve!phone=<secret>"
+            OPNSENSE -> when {
+                t.startsWith("key=", true) || "secret=" in t -> "Leave out the key= and secret= labels: use <key>:<secret>"
+                t.count { it == ':' } != 1 || t.startsWith(":") || t.endsWith(":") -> "Use <key>:<secret>, the two values joined by one colon"
+                else -> null
+            }
+            TRUENAS -> if (Regex("""\d+-\S+""").matches(t)) null else "It starts with a number and a dash, like 1-…"
+            else -> null
+        }
+    }
 
     companion object { fun fromName(n: String) = entries.firstOrNull { it.name == n } }
 }

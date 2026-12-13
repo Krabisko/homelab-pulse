@@ -115,15 +115,17 @@ fun MainScreen(
     // In landscape the pill sits at the left edge, after any cutout or system bar there.
     val startInset = WindowInsets.safeDrawing.asPaddingValues().calculateLeftPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
     val sideSpace = PILL_SPACE + startInset
+    // Motion tokens are read here: the transition lambda below is not composable.
+    val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val growSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedContent(
             targetState = tab,
             // Material "fade through" for top-level destinations: the old page fades out fast, then the new one
             // fades in while growing slightly from 92%. No slide, so nothing implies an order between tabs.
             transitionSpec = {
-                (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
-                    scaleIn(tween(300, delayMillis = 90, easing = EmphasizedDecelerate), initialScale = 0.92f)) togetherWith
-                    fadeOut(tween(90, easing = FastOutLinearInEasing)) using SizeTransform(clip = false)
+                (fadeIn(fadeInSpec) + scaleIn(growSpec, initialScale = 0.92f)) togetherWith fadeOut(fadeOutSpec) using SizeTransform(clip = false)
             },
             label = "tab",
         ) { t ->

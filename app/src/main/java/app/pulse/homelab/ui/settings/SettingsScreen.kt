@@ -3,6 +3,7 @@
 package app.pulse.homelab.ui.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -136,7 +137,7 @@ fun SettingsScreen(
             title = { Text("Restore ${f.servers.size} machines?") },
             text = { Text("Machines with the same id are overwritten and your settings are replaced. Service tokens and history of machines that now point somewhere else are removed; enter the tokens again.") },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                androidx.compose.material3.TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = {
                     pending = null
                     scope.launch {
                         val msg = runCatching {
@@ -149,7 +150,7 @@ fun SettingsScreen(
                     }
                 }) { Text("Restore") }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { pending = null }) { Text("Cancel") } },
+            dismissButton = { androidx.compose.material3.TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { pending = null }) { Text("Cancel") } },
         )
     }
 
@@ -258,7 +259,7 @@ fun SettingsScreen(
                 help = if (nicValid) "The interface etherwake sends on, usually vmbr0" else "Letters, digits, . _ - only") {
                 update { copy(relayNic = it.trim()) }
             }
-            OutlinedButton(
+            OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), 
                 onClick = {
                     c.resetHostKey(cur.relayHost, cur.relaySshPort)
                     scope.launch { snackbar.showSnackbar("Relay host key forgotten. The next connection pins the new one.") }
@@ -321,27 +322,27 @@ fun SettingsScreen(
             }
             if (cur.multiLab) {
                 Hint("Title and Wake and relay edit the homelab marked active. Tap a homelab to make it active.")
-                labs.forEach { lab ->
+                Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) { labs.forEach { lab ->
                     Row(Modifier.fillMaxWidth().clickable {
                         scope.launch { c.settings.setActiveLab(lab.id); s = c.settings.current() }
                     }, verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.RadioButton(selected = lab.id == cur.activeLabId, onClick = null)
                         Text(lab.name, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-                        if (labs.size > 1) TextButton(onClick = { deleteLab = lab }) { Text("Delete") }
+                        if (labs.size > 1) TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { deleteLab = lab }) { Text("Delete") }
                     }
-                }
-                OutlinedButton(onClick = { newLab = "" }, modifier = Modifier.fillMaxWidth()) { Text("Add homelab") }
+                } }
+                OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { newLab = "" }, modifier = Modifier.fillMaxWidth()) { Text("Add homelab") }
             }
             newLab?.let { name ->
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { newLab = null },
                     title = { Text("New homelab") },
                     text = { PulseTextField(value = name, onValueChange = { newLab = it.take(30) }, singleLine = true, label = { Text("Name") }) },
-                    confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                    confirmButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), enabled = name.isNotBlank(), onClick = {
                         newLab = null
                         scope.launch { val id = c.addLab(name); c.settings.setActiveLab(id); s = c.settings.current() }
                     }) { Text("Add and switch") } },
-                    dismissButton = { TextButton(onClick = { newLab = null }) { Text("Cancel") } },
+                    dismissButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { newLab = null }) { Text("Cancel") } },
                 )
             }
             deleteLab?.let { lab ->
@@ -349,11 +350,11 @@ fun SettingsScreen(
                     onDismissRequest = { deleteLab = null },
                     title = { Text("Delete ${lab.name}?") },
                     text = { Text("Its machines, their tokens and their history are removed too. This cannot be undone.") },
-                    confirmButton = { TextButton(onClick = {
+                    confirmButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = {
                         deleteLab = null
                         scope.launch { c.deleteLab(lab.id); s = c.settings.current() }
                     }) { Text("Delete") } },
-                    dismissButton = { TextButton(onClick = { deleteLab = null }) { Text("Cancel") } },
+                    dismissButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { deleteLab = null }) { Text("Cancel") } },
                 )
             }
 
@@ -361,8 +362,8 @@ fun SettingsScreen(
                 SettingsPage.BACKUP -> {
             Hint("Machines and settings as a JSON file. SSH keys and pinned host keys stay on this phone, so after a restore on a new phone, re-run the setup scripts.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { exportFile.launch("homelab-pulse-backup.json") }, modifier = Modifier.weight(1f)) { Text("Export") }
-                OutlinedButton(onClick = { importFile.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.weight(1f)) { Text("Import") }
+                OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { exportFile.launch("homelab-pulse-backup.json") }, modifier = Modifier.weight(1f)) { Text("Export") }
+                OutlinedButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { importFile.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.weight(1f)) { Text("Import") }
             }
 
                 }
