@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.animation.ExperimentalAnimationApi::class, androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 
 package app.pulse.homelab.ui.dashboard
 
@@ -25,14 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.pulse.homelab.net.Metrics
+import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -106,16 +104,26 @@ fun StatGrid(
     val cs = MaterialTheme.colorScheme
     val palette = listOf(cs.primary, cs.tertiary, cs.secondary, cs.error)
     fun colour(i: Int) = palette[i % palette.size]
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.geometry.Rect>()
+    androidx.compose.ui.layout.LookaheadScope {
+    val scope = this
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(2).forEach { pair ->
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { id ->
+        androidx.compose.foundation.layout.FlowRow(
+            maxItemsInEachRow = 2,
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            tiles.forEach { id ->
+                androidx.compose.runtime.key(id) {
                     val edit = if (editing) TileEdit(
                         earlier = if (tiles.indexOf(id) > 0) ({ onMove(id, -1) }) else null,
                         later = if (tiles.indexOf(id) < tiles.lastIndex) ({ onMove(id, +1) }) else null,
                         hide = { onHide(id) },
                     ) else null
-                    MetricTile(id.label, onHold = if (editing) null else onEdit, edit = edit, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    // animateBounds glides a tile to its new place with the expressive spatial spring when the order changes.
+                    MetricTile(
+                        id.label, onHold = if (editing) null else onEdit, edit = edit,
+                        modifier = Modifier.weight(1f).fillMaxRowHeight().animateBounds(scope, boundsTransform = { _, _ -> spatial }),
+                    ) {
                         when (id) {
                             MetricId.CPU -> {
                                 val pct = m.map { it.cpuPct }
@@ -142,12 +150,13 @@ fun StatGrid(
                         }
                     }
                 }
-                if (pair.size == 1) Box(Modifier.weight(1f))
             }
+            if (tiles.size % 2 == 1) Box(Modifier.weight(1f))
         }
         if (editing && hidden.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             hidden.forEach { id -> androidx.compose.material3.AssistChip(onClick = { onShow(id) }, label = { Text("+ ${id.label}") }) }
         }
+    }
     }
 }
 

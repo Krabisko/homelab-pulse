@@ -159,6 +159,8 @@ fun DashboardScreen(
         )
     }
 
+    // Machines glide to their new place when an arrow moves them: the expressive spatial spring.
+    val place = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val gridState = rememberLazyGridState()
     val scrolled by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 } }
     androidx.compose.runtime.CompositionLocalProvider(LocalShowSpecs provides state.settings.showSpecs) {
@@ -240,7 +242,7 @@ fun DashboardScreen(
                                     busy = state.busy[pc.id], onWake = { vm.wake(pc) }, onSuspend = { confirmSuspend = pc },
                                     onEdit = { onEditServer(pc.id) }, editing = editing,
                                     mover = mover?.invoke(pc, computers),
-                                    modifier = Modifier.entrance(ord, entering),
+                                    modifier = Modifier.entrance(ord, entering).animateItem(placementSpec = place),
                                 )
                             }
                         }
@@ -256,7 +258,7 @@ fun DashboardScreen(
                                             server = srv, reach = state.results[srv.id], metrics = state.metrics[srv.id], service = state.services[srv.id],
                                             onOpen = { open(srv) }, onEdit = { onEditServer(srv.id) }, editing = editing,
                                             mover = mover?.invoke(srv, list),
-                                            modifier = Modifier.entrance(ord, entering),
+                                            modifier = Modifier.entrance(ord, entering).animateItem(placementSpec = place),
                                         )
                                     }
                                 }
@@ -272,7 +274,7 @@ fun DashboardScreen(
                                             node = node, state = state, onOpen = open, onEdit = onEditServer, editing = editing,
                                             hostMover = mover?.invoke(node.host, tree.map { it.host }),
                                             childMover = mover?.let { m -> { child -> m(child, node.children) } },
-                                            modifier = Modifier.entrance(ord, entering),
+                                            modifier = Modifier.entrance(ord, entering).animateItem(placementSpec = place),
                                         )
                                     }
                                 }
