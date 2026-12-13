@@ -1,5 +1,5 @@
 Terms of Service
-Homelab Pulse 1.0 beta. Last updated: 12 December 2026.
+Homelab Pulse 1.1.1. Last updated: 13 December 2026.
 
 By installing or using Homelab Pulse you agree to these terms. If you don't agree, don't use the app.
 
