@@ -59,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -363,25 +364,32 @@ private fun subtitle(state: DashboardState, now: Long): String {
     return "$up · checked ${if (s < 2) "just now" else "${s}s ago"}"
 }
 
+/** Guests (Proxmox) and Actions as icon-only tonal pills. They morph their corners while pressed. */
 @Composable
-private fun ActionsButton(server: Server, up: Boolean) {
+private fun ActionPills(server: Server, up: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val guests = up && server.connector == app.pulse.homelab.data.Connector.PROXMOX.name
     val actions = server.actions && server.sshUser.isNotBlank() && up
     if (!guests && !actions) return
-    // Small tonal pills with an icon, like the other Material 3 Expressive buttons; they morph their corners while pressed.
-    val h = 40.dp
-    val pad = androidx.compose.material3.ButtonDefaults.ButtonWithIconContentPadding
-    val icon = androidx.compose.material3.ButtonDefaults.IconSize
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (guests) androidx.compose.material3.FilledTonalButton(
-            onClick = { context.startActivity(app.pulse.homelab.ui.GuestsActivity.intent(context, server.id)) },
-            shapes = androidx.compose.material3.ButtonDefaults.shapes(), modifier = Modifier.height(h), contentPadding = pad,
-        ) { Icon(painterResource(R.drawable.ic_stacks), null, Modifier.size(icon)); Spacer(Modifier.width(8.dp)); Text("Guests") }
-        if (actions) androidx.compose.material3.FilledTonalButton(
-            onClick = { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) },
-            shapes = androidx.compose.material3.ButtonDefaults.shapes(), modifier = Modifier.height(h), contentPadding = pad,
-        ) { Icon(painterResource(R.drawable.ic_deployed_code), null, Modifier.size(icon)); Spacer(Modifier.width(8.dp)); Text("Actions") }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (guests) PillIcon(R.drawable.ic_stacks, "Guests") { context.startActivity(app.pulse.homelab.ui.GuestsActivity.intent(context, server.id)) }
+        if (actions) PillIcon(R.drawable.ic_bolt, "Actions") { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) }
+    }
+}
+
+@Composable
+private fun PillIcon(icon: Int, description: String, onClick: () -> Unit) {
+    androidx.compose.material3.FilledTonalButton(
+        onClick = onClick, shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+        modifier = Modifier.size(width = 56.dp, height = 40.dp), contentPadding = PaddingValues(0.dp),
+    ) { Icon(painterResource(icon), description, Modifier.size(20.dp)) }
+}
+
+/** The facts under a machine's name (address, hardware, metrics, service) in their own rounded patch, apart from the card itself. Not tappable. */
+@Composable
+private fun InfoPill(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surfaceContainerHighest, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(20.dp), color = color, contentColor = LocalContentColor.current, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), content = content)
     }
 }
 
@@ -478,6 +486,11 @@ private fun PcCard(
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(server.name, style = MaterialTheme.typography.headlineSmallEmphasized)
+                }
+                if (mover != null) ArrangeButtons(mover, server.name, horizontal = false)
+            }
+            Spacer(Modifier.height(12.dp))
+            InfoPill(color = content.copy(alpha = 0.10f)) {
                     Text(
                         when {
                             busy == PcBusy.WAKING -> "Waking…"
@@ -493,10 +506,9 @@ private fun PcCard(
                     )
                     MetricsLine(metrics.takeIf { up })
                     ServiceLine(service.takeIf { up })
-                    ActionsButton(server, up)
-                }
-                if (mover != null) ArrangeButtons(mover, server.name, horizontal = false)
             }
+            // Actions sit above Wake, on the left.
+            if (server.actions && server.sshUser.isNotBlank() && up) { Spacer(Modifier.height(12.dp)); ActionPills(server, up) }
             Spacer(Modifier.height(16.dp))
             if (!server.canWake) {
                 FilledTonalButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = onEdit) { Text("Add its MAC to wake it") }
@@ -604,6 +616,8 @@ private fun ServerTile(
             }
             Spacer(Modifier.height(12.dp))
             Text(server.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            InfoPill {
             Text(
                 if (reach is Reach.Up) "${reach.latencyMs} ms ${reach.method.label}" else server.host,
                 style = MaterialTheme.typography.bodySmall,
@@ -617,7 +631,8 @@ private fun ServerTile(
             )
             MetricsLine(metrics.takeIf { reach is Reach.Up }, short = true)
             ServiceLine(service.takeIf { reach is Reach.Up })
-            ActionsButton(server, reach is Reach.Up)
+            }
+            ActionPills(server, reach is Reach.Up, Modifier.padding(top = 12.dp))
         }
     }
 }
@@ -642,10 +657,8 @@ private fun HostCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).editable(editing, shape),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.pressable(shape, { onOpen(host) }, { onEdit(host.id) }).padding(16.dp),
-        ) {
+        Column(Modifier.pressable(shape, { onOpen(host) }, { onEdit(host.id) }).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             MachineBadge(
                 host, reach is Reach.Up, 48,
                 MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
@@ -653,6 +666,12 @@ private fun HostCard(
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(host.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (hostMover != null) ArrangeButtons(hostMover, host.name, horizontal = false)
+            else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+        }
+        Spacer(Modifier.height(12.dp))
+        InfoPill {
                 Text(
                     buildString {
                         append(host.host)
@@ -668,10 +687,7 @@ private fun HostCard(
                 )
                 MetricsLine(state.metrics[host.id].takeIf { reach is Reach.Up })
                 ServiceLine(state.services[host.id].takeIf { reach is Reach.Up })
-                ActionsButton(host, reach is Reach.Up)
-            }
-            if (hostMover != null) ArrangeButtons(hostMover, host.name, horizontal = false)
-            else StatusPill(reach, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
+        }
         }
         if (node.children.isNotEmpty()) {
             Column(Modifier.padding(start = 40.dp, end = 12.dp, bottom = 12.dp)) {
@@ -689,7 +705,7 @@ private fun HostCard(
                             Text(child.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             MetricsLine(state.metrics[child.id].takeIf { r is Reach.Up }, short = true)
                             ServiceLine(state.services[child.id].takeIf { r is Reach.Up })
-                            ActionsButton(child, r is Reach.Up)
+                            ActionPills(child, r is Reach.Up, Modifier.padding(top = 8.dp))
                         }
                         if (childMover != null) ArrangeButtons(childMover(child), child.name, horizontal = false)
                         else StatusPill(r, status.upContainer, status.onUpContainer, status.downContainer, status.onDownContainer)
@@ -697,6 +713,8 @@ private fun HostCard(
                 }
             }
         }
+        // Guests and Actions of the host itself: bottom left of its card.
+        ActionPills(host, reach is Reach.Up, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
     }
 }
 
