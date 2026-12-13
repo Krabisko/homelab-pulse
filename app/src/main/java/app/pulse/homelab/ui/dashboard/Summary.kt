@@ -192,8 +192,9 @@ private fun MetricTile(label: String, onHold: (() -> Unit)?, edit: TileEdit?, mo
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             content()
             if (edit != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                val haptics = app.pulse.homelab.ui.LocalHaptics.current
                 listOf(edit.earlier to 0f, edit.later to 180f).forEach { (move, turn) ->
-                    androidx.compose.material3.FilledTonalIconButton(onClick = { move?.invoke() }, enabled = move != null) {
+                    androidx.compose.material3.FilledTonalIconButton(onClick = { haptics.tick(); move?.invoke() }, enabled = move != null) {
                         androidx.compose.material3.Icon(painterResource(R.drawable.ic_arrow_back), "Move $label ${if (turn == 0f) "earlier" else "later"}", Modifier.rotate(turn))
                     }
                 }

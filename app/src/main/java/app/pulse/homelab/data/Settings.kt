@@ -63,6 +63,8 @@ data class AppSettings(
     val activeLabId: Long = 1,
     /** Ask before running an action on a machine; off runs it on tap (hold an action to see what it does). */
     val confirmActions: Boolean = true,
+    /** Vibration taps in Pulse. They also follow Android's own touch feedback setting and strength. */
+    val haptics: Boolean = true,
 ) {
     val relayConfigured get() = relayHost.isNotBlank() && relaySshUser.isNotBlank()
 }
@@ -93,6 +95,7 @@ private object K {
     /** The pre-labs title and relay settings in this file have been copied into lab 1. */
     val labsAdopted = booleanPreferencesKey("labs_adopted")
     val confirmActions = booleanPreferencesKey("confirm_actions")
+    val haptics = booleanPreferencesKey("haptics")
 }
 
 /** These settings with the lab's own values in place of the title and wake relay fields. */
@@ -164,6 +167,7 @@ class SettingsRepository(private val context: Context, private val labs: LabDao)
             p[K.layout] = s.layout.name
             p[K.multiLab] = s.multiLab
             p[K.confirmActions] = s.confirmActions
+            p[K.haptics] = s.haptics
             p[K.appLock] = s.appLock
             p[K.themeMode] = s.themeMode.name
             p[K.oled] = s.oled
@@ -197,6 +201,7 @@ class SettingsRepository(private val context: Context, private val labs: LabDao)
             multiLab = this[K.multiLab] ?: d.multiLab,
             activeLabId = this[K.activeLab] ?: d.activeLabId,
             confirmActions = this[K.confirmActions] ?: d.confirmActions,
+            haptics = this[K.haptics] ?: d.haptics,
         )
     }
 }

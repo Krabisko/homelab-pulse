@@ -51,6 +51,13 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
+    val s by c.settings.settings.collectAsStateWithLifecycle(null)
+    app.pulse.homelab.ui.ProvideHaptics(app.pulse.homelab.ui.rememberHaptics(s?.haptics ?: true)) { ActionsBody(serverId, c, onBack) }
+}
+
+@Composable
+private fun ActionsBody(serverId: Long, c: AppContainer, onBack: () -> Unit) {
+    val haptics = app.pulse.homelab.ui.LocalHaptics.current
     val scope = rememberCoroutineScope()
     var server by remember { mutableStateOf<Server?>(null) }
     var list by remember { mutableStateOf<Result<List<Action>>?>(null) }
@@ -65,6 +72,9 @@ fun ActionsScreen(serverId: Long, c: AppContainer, onBack: () -> Unit) {
         server = c.status.route(s) // the away address when the home one does not answer
         list = c.actions.list(server!!)
     }
+
+    // A finished action buzzes: confirm when it exited 0, reject otherwise.
+    LaunchedEffect(result) { result?.let { (_, r) -> if (r.getOrNull()?.exit == 0) haptics.confirm() else haptics.reject() } }
 
     fun run(a: Action) {
         val s = server ?: return

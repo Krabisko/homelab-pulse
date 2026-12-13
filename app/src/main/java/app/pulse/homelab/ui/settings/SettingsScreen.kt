@@ -83,6 +83,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
+    val view = androidx.compose.ui.platform.LocalView.current
     var s by remember { mutableStateOf<AppSettings?>(null) }
     var wakeable by remember { mutableStateOf(emptyList<Server>()) }
 
@@ -225,6 +226,22 @@ fun SettingsScreen(
                 Section("Dark style")
                 Segmented(listOf(false, true), cur.oled, { if (it) "OLED black" else "Standard" }) { updateNow { copy(oled = it) } }
                 Hint(if (cur.oled) "Deep black backgrounds. Saves power on OLED screens." else "Dark grey surfaces tinted by your wallpaper colours.")
+            }
+            Section("Feel")
+            val systemTouchFeedback = remember { android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0 }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Haptic feedback", style = MaterialTheme.typography.bodyLarge)
+                    Hint(
+                        if (systemTouchFeedback) "Short vibrations when you hold or move things, and when an action finishes. Their strength follows Android's touch feedback setting."
+                        else "Android's touch feedback is switched off, so there is nothing to feel. Turn it on in Android's Sound & vibration settings.",
+                    )
+                }
+                Switch(checked = cur.haptics, onCheckedChange = { on ->
+                    updateNow { copy(haptics = on) }
+                    // A sample, so you feel what it is like.
+                    if (on) view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                })
             }
 
                 }

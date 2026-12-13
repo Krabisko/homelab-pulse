@@ -113,3 +113,42 @@ fun ExpressiveVisibility(visible: Boolean, modifier: Modifier = Modifier, conten
         content = content,
     )
 }
+
+/**
+ * Vibration taps through the view's own haptic feedback, so Android's touch feedback switch and its strength setting
+ * (Settings > Sound & vibration) apply on top of the Pulse switch.
+ */
+class Haptics(private val view: android.view.View?, val enabled: Boolean) {
+    /** A hold was recognised. */
+    fun hold() = go(android.view.HapticFeedbackConstants.LONG_PRESS)
+    /** A small step, such as moving something one place. */
+    fun tick() = go(android.view.HapticFeedbackConstants.CLOCK_TICK)
+    fun confirm() = go(android.view.HapticFeedbackConstants.CONFIRM)
+    fun reject() = go(android.view.HapticFeedbackConstants.REJECT)
+    private fun go(kind: Int) { if (enabled) view?.performHapticFeedback(kind) }
+}
+
+val LocalHaptics = androidx.compose.runtime.staticCompositionLocalOf { Haptics(null, false) }
+
+@Composable
+fun rememberHaptics(enabled: Boolean): Haptics {
+    val view = androidx.compose.ui.platform.LocalView.current
+    return androidx.compose.runtime.remember(view, enabled) { Haptics(view, enabled) }
+}
+
+/**
+ * Makes [haptics] the one switch for vibration below it: Pulse's own taps, and also the long-press buzz Compose adds to
+ * every hold, which would otherwise ignore the Pulse setting.
+ */
+@Composable
+fun ProvideHaptics(haptics: Haptics, content: @Composable () -> Unit) {
+    val system = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val gated = androidx.compose.runtime.remember(system, haptics.enabled) {
+        if (haptics.enabled) system else object : androidx.compose.ui.hapticfeedback.HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: androidx.compose.ui.hapticfeedback.HapticFeedbackType) {}
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalHaptics provides haptics, androidx.compose.ui.platform.LocalHapticFeedback provides gated, content = content,
+    )
+}

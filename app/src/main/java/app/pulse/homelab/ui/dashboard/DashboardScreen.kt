@@ -2,6 +2,10 @@
 
 package app.pulse.homelab.ui.dashboard
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
@@ -140,7 +144,9 @@ fun DashboardScreen(
     var entering by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(900); entering = false }
 
-    LaunchedEffect(Unit) { vm.messages.collect { scope.launch { snackbar.showSnackbar(it.message) } } }
+    val haptics = app.pulse.homelab.ui.rememberHaptics(rawState.settings.haptics)
+    // Wake and suspend answer with a short confirm or reject buzz as well as the message.
+    LaunchedEffect(Unit) { vm.messages.collect { if (it.ok) haptics.confirm() else haptics.reject(); scope.launch { snackbar.showSnackbar(it.message) } } }
 
     // Ticks the "checked 12 s ago" subtitle. Only the composables that show it read the value, so the rest of the screen stays still.
     val nowState = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -164,6 +170,7 @@ fun DashboardScreen(
     val place = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val gridState = rememberLazyGridState()
     val scrolled by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 } }
+    app.pulse.homelab.ui.ProvideHaptics(haptics) {
     androidx.compose.runtime.CompositionLocalProvider(LocalShowSpecs provides state.settings.showSpecs) {
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -290,6 +297,7 @@ fun DashboardScreen(
     }
 
     } // LocalShowSpecs
+    } // haptics
 
     confirmSuspend?.let { pc ->
         AlertDialog(
@@ -377,12 +385,33 @@ private fun ActionPills(server: Server, up: Boolean, modifier: Modifier = Modifi
     }
 }
 
+/**
+ * Icon-only pill. Hold it and it grows to show its name (with a haptic tap); let go and it shrinks back without opening anything.
+ * A normal tap opens the screen.
+ */
 @Composable
 private fun PillIcon(icon: Int, description: String, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val haptics = app.pulse.homelab.ui.LocalHaptics.current
+    var open by remember { mutableStateOf(false) }
+    var peeked by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed) {
+        if (pressed) { peeked = false; delay(350); peeked = true; open = true; haptics.hold() } else open = false
+    }
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     androidx.compose.material3.FilledTonalButton(
-        onClick = onClick, shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-        modifier = Modifier.size(width = 56.dp, height = 40.dp), contentPadding = PaddingValues(0.dp),
-    ) { Icon(painterResource(icon), description, Modifier.size(20.dp)) }
+        // Releasing after the label showed must not also open the screen.
+        onClick = { if (!peeked) onClick(); peeked = false },
+        interactionSource = source, shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+        modifier = Modifier.height(40.dp).widthIn(min = 56.dp).animateContentSize(spatial), contentPadding = PaddingValues(horizontal = 16.dp),
+    ) {
+        Icon(painterResource(icon), if (open) null else description, Modifier.size(20.dp))
+        AnimatedVisibility(open, enter = fadeIn(fade) + expandHorizontally(spatial), exit = fadeOut(fade) + shrinkHorizontally(spatial)) {
+            Text(description, Modifier.padding(start = 8.dp), maxLines = 1)
+        }
+    }
 }
 
 /** The facts under a machine's name (address, hardware, metrics, service) in their own rounded patch, apart from the card itself. Not tappable. */
@@ -572,7 +601,8 @@ private fun ArrangeButtons(mover: Mover, name: String, horizontal: Boolean) {
                 word == "earlier" -> 90f
                 else -> -90f
             }
-            FilledTonalIconButton(onClick = { move?.invoke() }, enabled = move != null) {
+            val haptics = app.pulse.homelab.ui.LocalHaptics.current
+            FilledTonalIconButton(onClick = { haptics.tick(); move?.invoke() }, enabled = move != null) {
                 Icon(painterResource(R.drawable.ic_arrow_back), "Move $name $word", Modifier.rotate(turn))
             }
         }
