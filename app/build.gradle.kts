@@ -10,7 +10,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.pulse.homelab"
+        applicationId = "com.krabisko.homelabpulse"
         minSdk = 37
         targetSdk = 37
         versionCode = 12
