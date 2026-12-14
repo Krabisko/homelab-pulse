@@ -6,6 +6,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManager
@@ -30,13 +31,20 @@ object TlsPins {
     fun trust(key: String): X509TrustManager = object : X509TrustManager {
         override fun checkClientTrusted(c: Array<X509Certificate>?, t: String?) {}
         override fun checkServerTrusted(c: Array<X509Certificate>?, t: String?) {
-            val fp = MessageDigest.getInstance("SHA-256").digest(c!![0].encoded).joinToString("") { "%02x".format(it) }
+            val fp = fingerprint(c!![0].encoded)
             val old = prefs.getString(key, null)
             if (old == null) prefs.edit().putString(key, fp).apply()
             else if (old != fp) throw CertificateException("certificate changed")
         }
         override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
     }
+
+    /** Accepts the host only when the certificate it presented is the pinned one (the trust manager has just stored or checked it). */
+    fun verifier(key: String): HostnameVerifier = HostnameVerifier { _, session ->
+        runCatching { fingerprint(session.peerCertificates[0].encoded) == prefs.getString(key, null) }.getOrDefault(false)
+    }
+
+    private fun fingerprint(der: ByteArray) = MessageDigest.getInstance("SHA-256").digest(der).joinToString("") { "%02x".format(it) }
 
     fun factory(key: String): SSLSocketFactory = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(trust(key)), null) }.socketFactory
 }

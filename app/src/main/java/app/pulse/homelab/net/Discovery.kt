@@ -18,12 +18,7 @@ import java.net.InetSocketAddress
 import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URL
-import java.security.cert.X509Certificate
-import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 /** A host on the LAN that answered on at least one well-known port. */
 data class Found(val ip: String, val ports: List<Int>, val hostname: String?, val title: String? = null) {
@@ -107,12 +102,12 @@ object Discovery {
     private val REALM = Regex("realm=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
 
     /**
-     * One GET of "/" (one redirect hop followed, http to https included). Nothing is sent but the
-     * request, so self-signed certificates (every home appliance) are accepted here and nowhere else.
+     * One GET of "/" (one redirect hop followed, http to https included). Real certificates pass the normal
+     * check; self-signed appliances fall back to the remembered-certificate check like every other request.
      */
-    private fun label(host: String, port: Int, tls: Boolean, hops: Int = 1): String? = runCatching {
+    private fun label(host: String, port: Int, tls: Boolean, hops: Int = 1, pinned: Boolean = false): String? = runCatching {
         val c = URL(if (tls) "https" else "http", host, port, "/").openConnection() as HttpURLConnection
-        if (c is HttpsURLConnection) { c.sslSocketFactory = TRUST_ALL.socketFactory; c.hostnameVerifier = HostnameVerifier { _, _ -> true } }
+        if (pinned && c is HttpsURLConnection) { val k = "$host:$port"; c.sslSocketFactory = TlsPins.factory(k); c.hostnameVerifier = TlsPins.verifier(k) }
         c.connectTimeout = 1500; c.readTimeout = 1500; c.instanceFollowRedirects = false
         val code = c.responseCode
         val loc = c.getHeaderField("Location")
@@ -124,15 +119,6 @@ object Discovery {
         TITLE.find(body)?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotBlank() }
             ?: c.getHeaderField("WWW-Authenticate")?.let { REALM.find(it)?.groupValues?.get(1) }
             ?: c.getHeaderField("Server")?.takeIf { it.isNotBlank() }
-    }.getOrNull()
+    }.recoverCatching { if (tls && !pinned && it is javax.net.ssl.SSLException) label(host, port, true, hops, true) else throw it }.getOrNull()
 
-    private val TRUST_ALL: SSLContext by lazy {
-        SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf<TrustManager>(object : X509TrustManager {
-                override fun checkClientTrusted(c: Array<X509Certificate>?, t: String?) {}
-                override fun checkServerTrusted(c: Array<X509Certificate>?, t: String?) {}
-                override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
-            }), null)
-        }
-    }
 }

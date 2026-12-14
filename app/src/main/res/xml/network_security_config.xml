@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home servers often serve plain http on the LAN (Pi-hole, Jellyfin, Home Assistant); Android blocks that by default. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

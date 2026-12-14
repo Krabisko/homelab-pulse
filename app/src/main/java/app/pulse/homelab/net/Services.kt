@@ -102,7 +102,7 @@ object Services {
     /** Logs in with the API key, then asks `pool.query` and `alert.list`. A refused key throws [HttpError] 401. */
     internal fun truenasRpc(url: String, token: String, pinKey: String?): Pair<String, String> {
         val client = okhttp3.OkHttpClient.Builder().connectTimeout(2500, java.util.concurrent.TimeUnit.MILLISECONDS).readTimeout(3000, java.util.concurrent.TimeUnit.MILLISECONDS).apply {
-            if (pinKey != null) sslSocketFactory(TlsPins.factory(pinKey), TlsPins.trust(pinKey)).hostnameVerifier { _, _ -> true }
+            if (pinKey != null) sslSocketFactory(TlsPins.factory(pinKey), TlsPins.trust(pinKey)).hostnameVerifier(TlsPins.verifier(pinKey))
         }.build()
         val done = java.util.concurrent.CompletableFuture<Pair<String, String>>()
         val results = HashMap<Int, String>()
@@ -240,7 +240,7 @@ object Services {
     private fun send(method: String, url: String, headers: Map<String, String>, body: String?, pinned: Boolean): String {
         val u = URL(url)
         val c = u.openConnection() as HttpURLConnection
-        if (pinned && c is javax.net.ssl.HttpsURLConnection) { c.sslSocketFactory = TlsPins.factory(TlsPins.key(u)); c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true } }
+        if (pinned && c is javax.net.ssl.HttpsURLConnection) { c.sslSocketFactory = TlsPins.factory(TlsPins.key(u)); c.hostnameVerifier = TlsPins.verifier(TlsPins.key(u)) }
         c.requestMethod = method; c.connectTimeout = 2500; c.readTimeout = 3000; c.instanceFollowRedirects = false
         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toByteArray()) } }
