@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B3A6F"/><stop offset="1" stop-color="#145DA0"/></linearGradient></defs>
+<rect width="1024" height="500" fill="url(#g)"/>
+<g transform="translate(20 100) scale(3.4)"><g stroke-linecap="round" stroke-linejoin="round">
+<path fill="#D3E3FD" d="M34,32h40a4,4 0,0 1,4 4v10a4,4 0,0 1,-4 4h-40a4,4 0,0 1,-4 -4v-10a4,4 0,0 1,4 -4z"/>
+<path fill="#D3E3FD" d="M34,58h40a4,4 0,0 1,4 4v10a4,4 0,0 1,-4 4h-40a4,4 0,0 1,-4 -4v-10a4,4 0,0 1,4 -4z"/>
+<circle cx="38" cy="41" r="3" fill="#0B3A6F"/><circle cx="38" cy="67" r="3" fill="#0B3A6F"/>
+<path fill="none" stroke="#0B3A6F" stroke-width="3" d="M46,41h8l3,-5l4,10l3,-5h8"/>
+<path fill="none" stroke="#0B3A6F" stroke-width="3" d="M46,67h8l3,-5l4,10l3,-5h8"/></g></g>
+<text x="380" y="245" font-family="Noto Sans, DejaVu Sans" font-weight="700" font-size="68" fill="#FFFFFF">HomeLab Pulse</text>
+<text x="382" y="310" font-family="Noto Sans, DejaVu Sans" font-size="34" fill="#D3E3FD">Is my homelab up?</text>
+<text x="382" y="356" font-family="Noto Sans, DejaVu Sans" font-size="34" fill="#D3E3FD">Wake, suspend, check.</text>
+</svg>
