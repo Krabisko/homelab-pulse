@@ -2,6 +2,7 @@
 
 package app.pulse.homelab.ui.edit
 
+import app.pulse.homelab.canNotify
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -272,7 +273,7 @@ fun ServerEditScreen(serverId: Long?, c: AppContainer, onDone: () -> Unit, prefi
                 androidx.compose.material3.Switch(checked = alert, onCheckedChange = {
                     alert = it
                     // Asked here, when it is needed, not at launch.
-                    if (it && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    if (it && !context.canNotify()) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 })
             }
 

@@ -33,6 +33,7 @@ import app.pulse.homelab.AppContainer
 import app.pulse.homelab.R
 import app.pulse.homelab.net.Discovery
 import app.pulse.homelab.net.Found
+import app.pulse.homelab.hasLocalNetwork
 
 @Composable
 fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) {
@@ -40,7 +41,7 @@ fun DiscoverScreen(c: AppContainer, onBack: () -> Unit, onAdd: (Found) -> Unit) 
     var scanning by remember { mutableStateOf(true) }
     var offline by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf(emptyList<Found>()) }
-    val allowed = context.checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val allowed = context.hasLocalNetwork()
     LaunchedEffect(Unit) {
         if (!allowed) { scanning = false; return@LaunchedEffect }
         val labServers = c.labServers()

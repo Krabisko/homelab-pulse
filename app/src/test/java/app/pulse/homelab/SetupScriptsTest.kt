@@ -28,15 +28,18 @@ class SetupScriptsTest {
     private fun temp(text: String) = File.createTempFile("pulse", ".sh").apply { writeText(text); deleteOnExit() }
 
     @Test fun rejectsInjectedValues() {
-        assertNull(SetupScripts.pc(read, "root; id", key, key))
-        assertNull(SetupScripts.pc(read, "pulsesleep", "$key'; id; '", key))
+        assertNull(SetupScripts.pc(read, "root; id", key, key, key))
+        assertNull(SetupScripts.pc(read, "pulsesleep", "$key'; id; '", key, key))
+        assertNull(SetupScripts.pc(read, "pulsesleep", key, key, "$key'; id; '"))
         assertNull(SetupScripts.relay(read, "pulsewake", "vmbr0 \$(id)", key, key))
         assertNull(SetupScripts.relay(read, "pulsewake", "vmbr0", key, "ssh-rsa AAAA x"))
         assertFalse(SetupScripts.validNic("a-name-longer-than-15"))
     }
 
     @Test fun renderedScriptsAreCompleteAndParse() {
-        val pc = SetupScripts.pc(read, "pulsesleep", key, key)!!
+        val pc = SetupScripts.pc(read, "pulsesleep", key, key, key)!!
+        // In authorized_keys the variable must arrive quoted and unexpanded.
+        assertTrue(pc.contains("pulse-session \\\\\\\"\\\$SSH_ORIGINAL_COMMAND\\\\\\\""))
         val relay = SetupScripts.relay(read, "pulsewake", "vmbr0", key, key)!!
         for (script in listOf(pc, relay)) {
             assertFalse(script, Regex("@[A-Z_]+@").containsMatchIn(script))
@@ -57,6 +60,40 @@ class SetupScriptsTest {
         // A valid MAC passes the check and reaches etherwake (exit 127 where it isn't installed).
         val ok = run("sh", wrapper.path, "aa:bb:cc:dd:ee:ff")
         assertTrue(ok.second, ok.first != 2)
+    }
+
+    /** Runs the lock / log out wrapper against a fake loginctl with one desktop, one SSH and one greeter session. */
+    @Test fun sessionWrapperOnlyTouchesDesktopSessions() {
+        val bin = java.nio.file.Files.createTempDirectory("bin").toFile()
+        val log = File(bin, "log")
+        File(bin, "loginctl").apply {
+            writeText(
+                """#!/bin/sh
+case "$1" in
+    list-sessions) printf '1 a\n2 b\n3 c\n' ;;
+    show-session) case "$2$4" in 1Type|3Type) echo wayland ;; 2Type) echo tty ;; 1Class|2Class) echo user ;; 3Class) echo greeter ;; esac ;;
+    *) echo "$@" >>'${log.path}' ;;
+esac
+""",
+            )
+            setExecutable(true)
+        }
+        fun wrapper(vararg args: String): Pair<Int, String> {
+            val pb = ProcessBuilder(listOf("sh", File(assets, "pulse-session.sh").path) + args).redirectErrorStream(true)
+            pb.environment()["PATH"] = bin.path + ":" + System.getenv("PATH")
+            val p = pb.start(); p.outputStream.close()
+            val out = p.inputStream.bufferedReader().readText()
+            assertTrue(p.waitFor(20, TimeUnit.SECONDS))
+            return p.exitValue() to out
+        }
+        assertEquals(0 to "pulse-session ok lock\n", wrapper("lock"))
+        assertEquals(0 to "pulse-session ok logout\n", wrapper("logout"))
+        assertEquals("lock-session 1\nterminate-session 1\n", log.readText())
+        for (bad in listOf("", "lock;id", "poweroff", "lock logout")) assertEquals("input '$bad'", 2, wrapper(bad).first)
+        assertEquals(2, wrapper("lock", "extra").first)
+        assertEquals("nothing else ran", "lock-session 1\nterminate-session 1\n", log.readText())
+        assertTrue(PcController.sessionResult("pulse-session ok lock\n", "lock", "PC").ok)
+        assertFalse(PcController.sessionResult("", "lock", "PC").ok)
     }
 
     @Test fun statsScriptOutputParses() {

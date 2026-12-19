@@ -79,7 +79,7 @@ fun PulseTheme(content: @Composable () -> Unit) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    // minSdk 37, so Material You dynamic color is always available.
+    // minSdk 31, so Material You dynamic color is always available.
     val scheme = if (dark) dynamicDarkColorScheme(context).let { if (s.oled) it.oled() else it } else dynamicLightColorScheme(context)
     // The system bar icons follow the chosen theme, not only the system's.
     (context as? ComponentActivity)?.let { a ->

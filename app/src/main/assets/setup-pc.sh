@@ -1,10 +1,11 @@
 $( [ "$(id -u)" = 0 ] || echo sudo ) bash <<'PULSE_SETUP'
-# Homelab Pulse PC setup: suspend and stats over SSH, Wake-on-LAN. Safe to re-run.
+# Homelab Pulse PC setup: suspend, lock, log out and stats over SSH, Wake-on-LAN. Safe to re-run.
 # Run in a bash terminal. Everything below runs as root once.
 set -euo pipefail
 USER_NAME='@USER@'
 SUSPEND_KEY='@SUSPEND_KEY@'
 STATS_KEY='@STATS_KEY@'
+SESSION_KEY='@SESSION_KEY@'
 
 die() { echo "Homelab Pulse: $*" >&2; exit 1; }
 [[ -d /run/systemd/system ]] || die "this script needs systemd."
@@ -20,15 +21,21 @@ if ! id "$USER_NAME" &>/dev/null; then
 fi
 passwd -l "$USER_NAME" >/dev/null
 
-# 2. sudo: suspend and nothing else.
+# 2. sudo: suspend, lock and log out, nothing else.
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-printf '%s\n' "# Homelab Pulse: $USER_NAME may suspend this PC, nothing else." \
-    "$USER_NAME ALL=(root) NOPASSWD: $SYSTEMCTL suspend" >"$tmp"
+printf '%s\n' "# Homelab Pulse: $USER_NAME may suspend, lock and log out this PC, nothing else." \
+    "$USER_NAME ALL=(root) NOPASSWD: $SYSTEMCTL suspend" \
+    "$USER_NAME ALL=(root) NOPASSWD: /usr/local/sbin/pulse-session" >"$tmp"
 visudo -cf "$tmp" >/dev/null
 install -m 0440 -o root -g root "$tmp" "/etc/sudoers.d/50-$USER_NAME"
 
-# 3. The read-only stats command.
+# 3. The lock / log out wrapper and the read-only stats command.
+cat >"$tmp" <<'PULSE_SESSION'
+@SESSION_SCRIPT@
+PULSE_SESSION
+install -m 0755 -o root -g root "$tmp" /usr/local/sbin/pulse-session
+
 cat >"$tmp" <<'PULSE_STATS'
 @STATS_SCRIPT@
 PULSE_STATS
@@ -39,9 +46,11 @@ home=$(getent passwd "$USER_NAME" | cut -d: -f6)
 install -d -m 0700 -o "$USER_NAME" -g "$USER_NAME" "$home/.ssh"
 ak="$home/.ssh/authorized_keys"
 touch "$ak"
-grep -vF -e "$(cut -d' ' -f2 <<<"$SUSPEND_KEY")" -e "$(cut -d' ' -f2 <<<"$STATS_KEY")" "$ak" >"$tmp" || true
+grep -vF -e "$(cut -d' ' -f2 <<<"$SUSPEND_KEY")" -e "$(cut -d' ' -f2 <<<"$STATS_KEY")" \
+    -e "$(cut -d' ' -f2 <<<"$SESSION_KEY")" "$ak" >"$tmp" || true
 printf '%s\n' "restrict,command=\"sudo $SYSTEMCTL suspend\" $SUSPEND_KEY" \
-    "restrict,command=\"/usr/local/bin/pulse-stats\" $STATS_KEY" >>"$tmp"
+    "restrict,command=\"/usr/local/bin/pulse-stats\" $STATS_KEY" \
+    "restrict,command=\"sudo /usr/local/sbin/pulse-session \\\"\$SSH_ORIGINAL_COMMAND\\\"\" $SESSION_KEY" >>"$tmp"
 install -m 0600 -o "$USER_NAME" -g "$USER_NAME" "$tmp" "$ak"
 
 # 5. SSH server on.

@@ -11,10 +11,10 @@ android {
 
     defaultConfig {
         applicationId = "com.krabisko.homelabpulse"
-        minSdk = 37
+        minSdk = 31
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.1.1"
+        versionCode = 13
+        versionName = "1.2.0"
     }
 
     // Play upload key: set PULSE_KEYSTORE, PULSE_KEYSTORE_PASSWORD, PULSE_KEY_ALIAS, PULSE_KEY_PASSWORD. Without them the release is debug-signed (sideload).

@@ -85,7 +85,7 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
         val read = { name: String -> context.assets.open(name).bufferedReader().use { it.readText() } }
         val s = c.settings.current()
         val stats = c.keys.publicKey(KeyRole.STATS)
-        pcScript = SetupScripts.pc(read, PC_USER, c.keys.publicKey(KeyRole.SUSPEND), stats)
+        pcScript = SetupScripts.pc(read, PC_USER, c.keys.publicKey(KeyRole.SUSPEND), stats, c.keys.publicKey(KeyRole.SESSION))
         relayScript = SetupScripts.relay(read, s.relaySshUser, s.relayNic, c.keys.publicKey(KeyRole.WAKE), stats)
         val runKey = c.keys.publicKey(KeyRole.RUN)
         actionsScript = SetupScripts.actions(read, PC_USER, runKey)
@@ -105,7 +105,7 @@ fun HelpScreen(c: AppContainer, onBack: () -> Unit) {
                 Body("Tap + Machine. Pick a type: Desktop or Laptop for PCs you want to wake, then Proxmox, VMs, network gear and the rest. Each one needs a name and its IP address. VMs can say which host they run on.")
             }
             Step(3, "Set up each PC") {
-                Body("This one script covers suspend, stats and Wake-on-LAN. On the PC, open a terminal running bash, paste the whole script and press Enter. It asks for your password once.")
+                Body("This one script covers suspend, lock, log out, stats and Wake-on-LAN. On the PC, open a terminal running bash, paste the whole script and press Enter. It asks for your password once.")
                 Body("At the end it prints the PC's IP and MAC address. Put them on that machine's edit screen, with SSH user $PC_USER. Then turn on Wake on LAN (sometimes called Power on by PCI-E) in the PC's BIOS.")
                 Body("Run the same script on any other Linux machine whose stats you want to see.")
                 pcScript?.let { ScriptCard("PC setup script", it) }

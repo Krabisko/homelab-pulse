@@ -14,6 +14,7 @@ enum class KeyRole(val id: String, val comment: String) {
     SUSPEND("suspend", "homelab-pulse-suspend"),
     STATS("stats", "homelab-pulse-stats"),
     RUN("run", "homelab-pulse-run"),
+    SESSION("session", "homelab-pulse-session"),
 }
 
 class KeyManager(context: Context, private val secrets: SecretStore) {

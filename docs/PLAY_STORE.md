@@ -6,12 +6,12 @@ Not submitted yet: waiting for Play developer verification. Everything the conso
 - Upload key: `keytool -genkeypair -v -keystore ~/pulse-upload.jks -alias pulse -keyalg RSA -keysize 4096 -validity 10000`. Keep the file and passwords out of the repo.
 - Build: `PULSE_KEYSTORE=~/pulse-upload.jks PULSE_KEYSTORE_PASSWORD=… PULSE_KEY_ALIAS=pulse PULSE_KEY_PASSWORD=… ./gradlew bundleRelease`. Output: `app/build/outputs/bundle/release/app-release.aab`.
 - A build with this key cannot update over an APK signed with the debug key: uninstall first, or sideload with the old build.
-- New personal accounts must run a closed test with 12 testers for 14 days before production. minSdk 37 limits testers to Android 17 phones.
+- New personal accounts must run a closed test with 12 testers for 14 days before production. minSdk 31: testers need Android 12 or later.
 
 ## Store listing
 - App name: Homelab Pulse
 - Short description (80): See if your home servers are up, and wake or suspend your PCs.
-- Full description: Homelab Pulse shows whether your computers, servers, VMs and network gear are online, with CPU, RAM, temperature and network for Linux machines. Wake PCs with Wake-on-LAN at home, or through a relay over your VPN. Suspend PCs over SSH. Home-screen widget and Quick Settings tile. No account, no ads, no tracking: everything stays on your phone. Needs Android 17.
+- Full description: Homelab Pulse shows whether your computers, servers, VMs and network gear are online, with CPU, RAM, temperature and network for Linux machines. Wake PCs with Wake-on-LAN at home, or through a relay over your VPN. Suspend, lock or log out PCs over SSH. Home-screen widget and Quick Settings tile. No account, no ads, no tracking: everything stays on your phone. Needs Android 12.
 - Category: Tools. Contact e-mail: krabiskogit@gmail.com
 - Privacy policy URL: `https://github.com/Krabisko/homelab-pulse/blob/master/docs/legal/PRIVACY.md`
 - Screenshots: phone, at least 2, from the release build.

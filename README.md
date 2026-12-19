@@ -1,10 +1,10 @@
 # Homelab Pulse
 
-An Android 17+ app (Material 3 Expressive, Material You colors, Material Symbols icons) for watching and controlling a homelab:
+An Android 12+ app (Material 3 Expressive, Material You colors, Material Symbols icons) for watching and controlling a homelab:
 
 - shows whether your machines are up: system `ping`, falling back to a TCP port check, as tiles or a host tree
 - shows CPU, RAM, temperature and network for Linux machines set up with the PC or relay script, in tiles and donuts you can reorder and hide
-- wakes PCs by LAN broadcast at home, or through a relay (Proxmox) over SSH when you're away, and suspends them over SSH (forced command)
+- wakes PCs by LAN broadcast at home, or through a relay (Proxmox) over SSH when you're away, and suspends, locks or logs them out over SSH (forced commands)
 - reads one status line from services: Proxmox (guests, with start/stop buttons), OPNsense, TrueNAS, Pi-hole (with pause), Jellyfin, Plex, Home Assistant, Sonarr, Radarr, UPS (NUT)
 - runs your own one-tap actions on a machine (root, from a folder only root can write to)
 - alerts when a machine stays down, and keeps 30 days of uptime and incidents

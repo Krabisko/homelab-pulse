@@ -1,12 +1,10 @@
 package app.pulse.homelab
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import app.pulse.homelab.data.StatusSnapshot
 import kotlinx.coroutines.delay
 import android.app.PendingIntent
@@ -51,7 +49,7 @@ class CheckWorker(private val ctx: Context, params: WorkerParameters) : Coroutin
 
     /** One notification per machine, or a single summary when several fail together (an upstream outage). */
     private fun notify(down: List<StatusSnapshot.Entry>) {
-        if (down.isEmpty() || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (down.isEmpty() || !ctx.canNotify()) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         // setBypassDnd only takes effect once the user allows it for this channel in system settings.
         // Android keeps a channel's importance from its first creation, so the old "down" channel (normal importance) is replaced.

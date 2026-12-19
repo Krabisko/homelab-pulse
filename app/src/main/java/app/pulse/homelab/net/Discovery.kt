@@ -115,10 +115,17 @@ object Discovery {
             val u = URL(URL(if (tls) "https" else "http", host, port, "/"), loc)
             if (u.host == host) return@runCatching label(host, if (u.port > 0) u.port else u.defaultPort, u.protocol == "https", hops - 1)
         }
-        val body = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readNBytes(8192).decodeToString() }.orEmpty()
+        val body = (if (code < 400) c.inputStream else c.errorStream)?.use { it.head(8192).decodeToString() }.orEmpty()
         TITLE.find(body)?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotBlank() }
             ?: c.getHeaderField("WWW-Authenticate")?.let { REALM.find(it)?.groupValues?.get(1) }
             ?: c.getHeaderField("Server")?.takeIf { it.isNotBlank() }
     }.recoverCatching { if (tls && !pinned && it is javax.net.ssl.SSLException) label(host, port, true, hops, true) else throw it }.getOrNull()
 
+    /** The first [max] bytes at most. InputStream.readNBytes needs Android 13. */
+    private fun java.io.InputStream.head(max: Int): ByteArray {
+        val buf = ByteArray(max)
+        var n = 0
+        while (n < max) { val r = read(buf, n, max - n); if (r < 0) break; n += r }
+        return buf.copyOf(n)
+    }
 }

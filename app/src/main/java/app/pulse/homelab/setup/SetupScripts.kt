@@ -14,9 +14,11 @@ object SetupScripts {
     fun validKey(s: String) = KEY.matches(s)
 
     /** @param read loads an asset by name. Null when a value fails its check. */
-    fun pc(read: (String) -> String, user: String, suspendKey: String, statsKey: String): String? {
-        if (!validUser(user) || !validKey(suspendKey) || !validKey(statsKey)) return null
+    fun pc(read: (String) -> String, user: String, suspendKey: String, statsKey: String, sessionKey: String): String? {
+        if (!validUser(user) || !validKey(suspendKey) || !validKey(statsKey) || !validKey(sessionKey)) return null
         return read("setup-pc.sh")
+            .replace("@SESSION_SCRIPT@", read("pulse-session.sh").trimEnd())
+            .replace("@SESSION_KEY@", sessionKey)
             .replace("@STATS_SCRIPT@", read("pulse-stats.sh").trimEnd())
             .replace("@USER@", user)
             .replace("@SUSPEND_KEY@", suspendKey)

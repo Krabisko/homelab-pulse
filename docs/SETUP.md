@@ -2,7 +2,7 @@
 
 The app walks you through setup: **dashboard → ? (Setup and help)**. This page is the same guide, plus what the scripts do.
 
-Pulse never stores a password. It makes four Ed25519 keys on the phone (wake, suspend, stats, actions). On each machine every key is locked to **one forced command**, so a stolen phone key can only wake PCs, suspend a PC, read its stats, or run an action you wrote on that machine.
+Pulse never stores a password. It makes five Ed25519 keys on the phone (wake, suspend, stats, actions, session). On each machine every key is locked to **one forced command**, so a stolen phone key can only wake PCs, suspend, lock or log out a PC, read its stats, or run an action you wrote on that machine.
 
 ## 1. Each PC: PC setup script
 
@@ -11,14 +11,18 @@ In the app, open **Setup and help → Set up each PC**, then **Copy** or **Share
 It needs systemd, sudo and the OpenSSH server. It:
 
 - creates the locked system user `pulsesleep`
-- writes `/etc/sudoers.d/50-pulsesleep` (checked with `visudo -c`): `pulsesleep ALL=(root) NOPASSWD: /usr/bin/systemctl suspend`
+- writes `/etc/sudoers.d/50-pulsesleep` (checked with `visudo -c`): `pulsesleep ALL=(root) NOPASSWD: /usr/bin/systemctl suspend` and `NOPASSWD: /usr/local/sbin/pulse-session`
+- installs `/usr/local/sbin/pulse-session`, which accepts only `lock` or `logout` and acts on desktop (X11/Wayland) sessions through `loginctl`
 - installs the read-only `/usr/local/bin/pulse-stats` (CPU, RAM, temperature, network from `/proc` and `/sys`)
-- writes two `authorized_keys` lines, replacing older lines for the same keys:
+- writes three `authorized_keys` lines, replacing older lines for the same keys:
   - `restrict,command="sudo /usr/bin/systemctl suspend" ssh-ed25519 … homelab-pulse-suspend`
   - `restrict,command="/usr/local/bin/pulse-stats" ssh-ed25519 … homelab-pulse-stats`
+  - `restrict,command="sudo /usr/local/sbin/pulse-session \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 … homelab-pulse-session`
 - enables the SSH server
 - with NetworkManager, turns on Wake-on-LAN for the wired card that has the default route
 - prints the PC's IP and MAC: enter them on the machine's edit screen in the app, with SSH user `pulsesleep`
+
+**Lock** and **Log out** appear on a computer's card once its SSH user is set. A PC set up before 1.2.0 needs the script run again. Locking relies on the desktop honouring `loginctl lock-session` (GNOME and KDE do). Logging out closes the session and loses unsaved work.
 
 Then turn on **Wake on LAN** / **Power on by PCI-E** in the BIOS, and turn off **ErP / Deep sleep** if the board has it.
 

@@ -82,7 +82,30 @@ class PcController(
         }
     }
 
+    /** Locks the desktop, or logs it out (unsaved work is lost). [command] is "lock" or "logout". */
+    suspend fun session(server: Server, command: String): ActionResult {
+        if (!server.canControlSession) return ActionResult(false, "Set ${server.name}'s SSH user first")
+        return when (val o = Ssh.runForced(
+            server.host, server.sshPort, server.sshUser,
+            keys.privateKey(KeyRole.SESSION), pins, command = command,
+        )) {
+            is SshOutcome.Failed -> ActionResult(false, "${server.name}: ${o.message}. If this PC was set up before, run the PC setup script again.")
+            is SshOutcome.HostKeyChanged -> ActionResult(
+                false, "${server.name} host key changed (${o.fingerprint}). Refused. Reset it on its edit screen if expected.",
+            )
+            is SshOutcome.Ok -> sessionResult(o.stdout, command, server.name)
+        }
+    }
+
     companion object {
+        /** An authorized_keys line that runs something else would exit 0 too, so require the wrapper's answer. */
+        fun sessionResult(stdout: String, command: String, name: String): ActionResult =
+            if (stdout.lineSequence().any { it.trim() == "pulse-session ok $command" }) {
+                ActionResult(true, if (command == "lock") "Locked $name" else "Logged out of $name")
+            } else {
+                ActionResult(false, "$name did not confirm: run the PC setup script again (Setup and help)")
+            }
+
         /**
          * The relay wrapper prints `pulse-wake ok <MAC>`. An old fixed-MAC relay line prints
          * nothing and wakes whatever MAC it was set up with, so silence is not success.

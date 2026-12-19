@@ -1,10 +1,10 @@
 Terms of Service
-Homelab Pulse 1.1.1. Last updated: 13 December 2026.
+Homelab Pulse 1.2.0. Last updated: 19 December 2026.
 
 By installing or using Homelab Pulse you agree to these terms. If you don't agree, don't use the app.
 
 1. What the app is
-Homelab Pulse is a free tool to see whether your own computers and servers are up, to wake and suspend them, and to read basic stats. It is offered by Michal Hečko ("I"), Slovakia, contact krabiskogit@gmail.com. The source code is open under the MIT license (file LICENSE).
+Homelab Pulse is a free tool to see whether your own computers and servers are up, to wake, suspend, lock and log them out, and to read basic stats. It is offered by Michal Hečko ("I"), Slovakia, contact krabiskogit@gmail.com. The source code is open under the MIT license (file LICENSE).
 
 2. Beta
 Version 1.0 is a beta. Expect bugs and changes. Features may change or be removed, and I may stop maintaining the app at any time.
@@ -13,7 +13,7 @@ Version 1.0 is a beta. Expect bugs and changes. Features may change or be remove
 Use the app only with machines and networks that you own or are allowed to administer. You are responsible for what you do with it.
 
 4. Setup scripts change your machines
-The app generates shell scripts that you paste into your machines. They create a system user, add a sudo rule, install small helper programs, edit SSH authorized keys, and may turn on SSH and Wake-on-LAN. Read each script before you run it. You run it at your own risk. The app can then suspend those machines and wake them. Save your work first: suspending a machine can lose unsaved data and interrupt running jobs.
+The app generates shell scripts that you paste into your machines. They create a system user, add a sudo rule, install small helper programs, edit SSH authorized keys, and may turn on SSH and Wake-on-LAN. Read each script before you run it. You run it at your own risk. The app can then suspend, lock, log out and wake those machines. Logging out closes the desktop session and loses unsaved work. Save your work first: suspending a machine can lose unsaved data and interrupt running jobs.
 
 5. Your keys
 SSH keys are made on your phone and cannot be recovered. If you lose the phone or uninstall the app, make new keys and run the scripts again. If your phone is lost or stolen, use "Make new keys" or remove the keys from your machines' authorized_keys files.

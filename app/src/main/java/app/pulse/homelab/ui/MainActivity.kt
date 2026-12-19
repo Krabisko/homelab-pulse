@@ -2,7 +2,7 @@ package app.pulse.homelab.ui
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
+import app.pulse.homelab.hasLocalNetwork
 import android.os.Bundle
 import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
@@ -64,8 +64,6 @@ class MainActivity : ComponentActivity() {
             } }
         }
     }
-
-    private fun hasLocalNetwork() = checkSelfPermission(LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
         const val LOCAL_NETWORK = Manifest.permission.ACCESS_LOCAL_NETWORK

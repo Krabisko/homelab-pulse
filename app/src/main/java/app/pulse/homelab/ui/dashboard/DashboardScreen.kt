@@ -60,6 +60,7 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -137,6 +138,7 @@ fun DashboardScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmSuspend by remember { mutableStateOf<Server?>(null) }
+    var confirmLogout by remember { mutableStateOf<Server?>(null) }
     // Edit mode: machines are highlighted and a tap opens the editor instead of the web UI.
     var editing by rememberSaveable { mutableStateOf(false) }
 
@@ -250,6 +252,7 @@ fun DashboardScreen(
                                 PcCard(
                                     server = pc, reach = state.results[pc.id], metrics = state.metrics[pc.id], service = state.services[pc.id],
                                     busy = state.busy[pc.id], onWake = { vm.wake(pc) }, onSuspend = { confirmSuspend = pc },
+                                    onLock = { vm.lockPc(pc) }, onLogout = { confirmLogout = pc },
                                     onEdit = { onEditServer(pc.id) }, editing = editing,
                                     mover = mover?.invoke(pc, computers),
                                     modifier = Modifier.entrance(ord, entering).animateItem(placementSpec = place),
@@ -299,6 +302,17 @@ fun DashboardScreen(
     } // LocalShowSpecs
     } // haptics
 
+    confirmLogout?.let { pc ->
+        AlertDialog(
+            onDismissRequest = { confirmLogout = null },
+            title = { Text("Log out of ${pc.name}?") },
+            text = { Text("Every desktop session on it is closed. Unsaved work is lost.") },
+            confirmButton = {
+                Button(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { confirmLogout = null; vm.logoutPc(pc) }) { Text("Log out") }
+            },
+            dismissButton = { TextButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = { confirmLogout = null }) { Text("Cancel") } },
+        )
+    }
     confirmSuspend?.let { pc ->
         AlertDialog(
             onDismissRequest = { confirmSuspend = null },
@@ -477,6 +491,8 @@ private fun PcCard(
     busy: PcBusy?,
     onWake: () -> Unit,
     onSuspend: () -> Unit,
+    onLock: () -> Unit,
+    onLogout: () -> Unit,
     onEdit: () -> Unit,
     editing: Boolean,
     mover: Mover?,
@@ -526,6 +542,8 @@ private fun PcCard(
                         when {
                             busy == PcBusy.WAKING -> "Waking…"
                             busy == PcBusy.SUSPENDING -> "Suspending…"
+                            busy == PcBusy.LOCKING -> "Locking…"
+                            busy == PcBusy.LOGGING_OUT -> "Logging out…"
                             !known -> "Checking…"
                             up -> "On · ${(reach as Reach.Up).latencyMs} ms"
                             else -> "Asleep or off"
@@ -564,6 +582,20 @@ private fun PcCard(
                         BusyIcon(busy == PcBusy.SUSPENDING, R.drawable.ic_bedtime)
                         Spacer(Modifier.width(8.dp))
                         Text("Suspend")
+                    }
+                }
+            }
+            if (server.canControlSession) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Lock" to onLock, "Log out" to onLogout).forEach { (label, action) ->
+                        OutlinedButton(
+                            onClick = action,
+                            enabled = busy == null && up,
+                            shapes = ButtonDefaults.shapes(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        ) { Text(label) }
                     }
                 }
             }

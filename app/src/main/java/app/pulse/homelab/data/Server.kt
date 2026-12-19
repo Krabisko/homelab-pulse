@@ -113,6 +113,8 @@ data class Server(
 ) {
     val canWake get() = mac.isNotBlank()
     val canSuspend get() = canWake && sshUser.isNotBlank()
+    /** Lock and log out need no MAC, only the SSH user of the PC setup script. */
+    val canControlSession get() = sshUser.isNotBlank()
 }
 
 @Dao

@@ -25,7 +25,7 @@ import app.pulse.homelab.data.MetricId
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class PcBusy { NONE, WAKING, SUSPENDING }
+enum class PcBusy { NONE, WAKING, SUSPENDING, LOCKING, LOGGING_OUT }
 
 data class DashboardState(
     val servers: List<Server> = emptyList(),
@@ -101,6 +101,9 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
 
     fun wake(server: Server) = pcAction(server.id, PcBusy.WAKING) { c.pc.wake(server) }
     fun suspendPc(server: Server) = pcAction(server.id, PcBusy.SUSPENDING) { c.pc.suspend(c.status.route(server)) }
+
+    fun lockPc(server: Server) = pcAction(server.id, PcBusy.LOCKING) { c.pc.session(c.status.route(server), "lock") }
+    fun logoutPc(server: Server) = pcAction(server.id, PcBusy.LOGGING_OUT) { c.pc.session(c.status.route(server), "logout") }
 
     private fun pcAction(id: Long, kind: PcBusy, block: suspend () -> ActionResult) {
         if (live.value.busy.containsKey(id)) return
