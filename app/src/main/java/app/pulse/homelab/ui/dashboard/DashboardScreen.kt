@@ -60,7 +60,6 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -388,14 +387,21 @@ private fun subtitle(state: DashboardState, now: Long): String {
 
 /** Guests (Proxmox) and Actions as icon-only tonal pills. They morph their corners while pressed. */
 @Composable
-private fun ActionPills(server: Server, up: Boolean, modifier: Modifier = Modifier) {
+private fun ActionPills(
+    server: Server,
+    up: Boolean,
+    modifier: Modifier = Modifier,
+    // Lock and Log out, for computer cards only.
+    session: (@Composable () -> Unit)? = null,
+) {
     val context = LocalContext.current
     val guests = up && server.connector == app.pulse.homelab.data.Connector.PROXMOX.name
     val actions = server.actions && server.sshUser.isNotBlank() && up
-    if (!guests && !actions) return
+    if (!guests && !actions && session == null) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (guests) PillIcon(R.drawable.ic_stacks, "Guests") { context.startActivity(app.pulse.homelab.ui.GuestsActivity.intent(context, server.id)) }
         if (actions) PillIcon(R.drawable.ic_bolt, "Actions") { context.startActivity(app.pulse.homelab.ui.ActionsActivity.intent(context, server.id)) }
+        session?.invoke()
     }
 }
 
@@ -404,7 +410,7 @@ private fun ActionPills(server: Server, up: Boolean, modifier: Modifier = Modifi
  * A normal tap opens the screen.
  */
 @Composable
-private fun PillIcon(icon: Int, description: String, onClick: () -> Unit) {
+private fun PillIcon(icon: Int, description: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val haptics = app.pulse.homelab.ui.LocalHaptics.current
@@ -420,6 +426,7 @@ private fun PillIcon(icon: Int, description: String, onClick: () -> Unit) {
     androidx.compose.material3.FilledTonalButton(
         // Releasing after the label showed must not also open the screen.
         onClick = { if (!peeked) onClick(); peeked = false },
+        enabled = enabled,
         interactionSource = source, shapes = androidx.compose.material3.ButtonDefaults.shapes(),
         modifier = Modifier.height(40.dp).widthIn(min = 56.dp).animateContentSize(spatial), contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
@@ -557,7 +564,16 @@ private fun PcCard(
                     ServiceLine(service.takeIf { up })
             }
             // Actions sit above Wake, on the left.
-            if (server.actions && server.sshUser.isNotBlank() && up) { Spacer(Modifier.height(12.dp)); ActionPills(server, up) }
+            val session: (@Composable () -> Unit)? = if (server.canControlSession && up) {
+                {
+                    PillIcon(R.drawable.ic_lock, "Lock", busy == null, onLock)
+                    PillIcon(R.drawable.ic_logout, "Log out", busy == null, onLogout)
+                }
+            } else null
+            if (session != null || (server.actions && server.sshUser.isNotBlank() && up)) {
+                Spacer(Modifier.height(12.dp))
+                ActionPills(server, up, session = session)
+            }
             Spacer(Modifier.height(16.dp))
             if (!server.canWake) {
                 FilledTonalButton(shapes = androidx.compose.material3.ButtonDefaults.shapes(), onClick = onEdit) { Text("Add its MAC to wake it") }
@@ -582,20 +598,6 @@ private fun PcCard(
                         BusyIcon(busy == PcBusy.SUSPENDING, R.drawable.ic_bedtime)
                         Spacer(Modifier.width(8.dp))
                         Text("Suspend")
-                    }
-                }
-            }
-            if (server.canControlSession) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("Lock" to onLock, "Log out" to onLogout).forEach { (label, action) ->
-                        OutlinedButton(
-                            onClick = action,
-                            enabled = busy == null && up,
-                            shapes = ButtonDefaults.shapes(),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
-                            modifier = Modifier.weight(1f).height(48.dp),
-                        ) { Text(label) }
                     }
                 }
             }
