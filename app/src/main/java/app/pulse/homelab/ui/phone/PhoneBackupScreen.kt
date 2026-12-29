@@ -7,6 +7,7 @@ import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.os.SystemClock
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -83,6 +84,31 @@ private fun confirmDelete(context: android.content.Context, a: Approval, onResul
 
 private fun left(secs: Long) = if (secs >= 60) "about ${(secs + 59) / 60} min left" else "about $secs s left"
 
+@Composable
+private fun History(runs: List<PhoneLink.Run>) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("History", style = MaterialTheme.typography.titleMedium)
+        runs.forEach { r ->
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.padding(16.dp)) {
+                    val date = DateUtils.formatDateTime(context, r.at_ms, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+                    Text(if (r.result == "done") date else "$date · ${r.result}", style = MaterialTheme.typography.titleSmall)
+                    val failed = if (r.failed > 0) ", ${r.failed} failed" else ""
+                    Text("${r.copied} files, ${Formatter.formatShortFileSize(context, r.bytes)}$failed", style = MaterialTheme.typography.bodyMedium)
+                    val verified = when {
+                        r.verified == null -> "Not verified"
+                        r.unverified == 0L -> "Verified"
+                        else -> "${r.unverified} files not verified"
+                    }
+                    val deleted = if (r.deleted > 0) " · ${r.deleted} deleted from phone" else ""
+                    Text(verified + deleted, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
 /** Back up, check, delete or restore. The PC does the work, so it carries on if this screen closes. */
 @Composable
 fun PhoneBackupScreen(c: AppContainer, approval: Approval? = null) {
@@ -93,6 +119,7 @@ fun PhoneBackupScreen(c: AppContainer, approval: Approval? = null) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     var folder by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf(emptyList<PhoneLink.Row>()) }
+    var history by remember { mutableStateOf(emptyList<PhoneLink.Run>()) }
     var askedCode by rememberSaveable { mutableStateOf("") } // each approval is shown once
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -100,6 +127,7 @@ fun PhoneBackupScreen(c: AppContainer, approval: Approval? = null) {
     fun show(next: PhoneLink.Status?) {
         status = next
         next?.rows?.let { rows = it }
+        next?.history?.let { history = it }
     }
     fun send(cmd: String, path: String = "", code: String = "") {
         val t = token ?: return
@@ -213,6 +241,7 @@ fun PhoneBackupScreen(c: AppContainer, approval: Approval? = null) {
                     OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { send("restore_list") }) { Text("Copy from PC to phone…") }
                 }
             }
+            if (!running && history.isNotEmpty()) History(history)
         }
     }
 }

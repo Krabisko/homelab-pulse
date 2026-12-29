@@ -27,6 +27,20 @@ object PhoneLink {
     @Serializable
     data class Row(val name: String = "", val path: String = "", val dir: Boolean = false, val files: Long = 0, val bytes: Long = 0, val picked: Long = 0)
 
+    /** One past backup, newest first in [Status.history]. */
+    @Serializable
+    @Suppress("PropertyName")
+    data class Run(
+        val at_ms: Long = 0,
+        val copied: Long = 0,
+        val bytes: Long = 0,
+        val failed: Long = 0,
+        val result: String = "",
+        val verified: Long? = null,
+        val unverified: Long = 0,
+        val deleted: Long = 0,
+    )
+
     @Serializable
     @Suppress("PropertyName")
     data class Status(
@@ -43,6 +57,7 @@ object PhoneLink {
         val message: String = "",
         val error: String = "",
         val rows: List<Row>? = null,
+        val history: List<Run>? = null,
     ) {
         val running get() = state in setOf("scanning", "copying", "verifying", "deleting", "restoring")
     }
