@@ -10,7 +10,8 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.krabisko.homelabpulse"
+        // The sideloaded phone keeps its old id: build for it with -Ppulse.appId=app.pulse.homelab.
+        applicationId = providers.gradleProperty("pulse.appId").getOrElse("com.krabisko.homelabpulse")
         minSdk = 31
         targetSdk = 37
         versionCode = 13

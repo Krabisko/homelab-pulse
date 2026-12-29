@@ -192,6 +192,9 @@ class PhoneBackupActivity : ComponentActivity() {
         if (savedInstanceState == null && token != null && token.matches(Regex("[0-9a-f]{64}"))) {
             runCatching { container.secrets.put(app.pulse.homelab.net.PhoneLink.SECRET, token.toByteArray()) }
         }
-        setContent { PulseTheme { AppLock(container) { app.pulse.homelab.ui.phone.PhoneBackupScreen(container) } } }
+        val approval = intent.getStringExtra("code")?.let {
+            app.pulse.homelab.ui.phone.Approval(it, intent.getStringExtra("count")?.toLongOrNull() ?: 0, intent.getStringExtra("bytes")?.toLongOrNull() ?: 0)
+        }
+        setContent { PulseTheme { AppLock(container) { app.pulse.homelab.ui.phone.PhoneBackupScreen(container, approval) } } }
     }
 }
