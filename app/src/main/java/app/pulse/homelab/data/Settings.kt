@@ -59,6 +59,7 @@ data class AppSettings(
     val metricHidden: Set<MetricId> = emptySet(),
     /** Off by default and tucked under Settings → Advanced: only people with more than one homelab need it. */
     val multiLab: Boolean = false,
+    val phoneBackup: Boolean = false,
     /** The lab shown and checked now. [title] and the wake relay fields are this lab's, see [SettingsRepository]. */
     val activeLabId: Long = 1,
     /** Ask before running an action on a machine; off runs it on tap (hold an action to see what it does). */
@@ -91,6 +92,7 @@ private object K {
     val metricOrder = stringPreferencesKey("metric_order")
     val metricHidden = stringPreferencesKey("metric_hidden")
     val multiLab = booleanPreferencesKey("multi_lab")
+    val phoneBackup = booleanPreferencesKey("phone_backup")
     val activeLab = longPreferencesKey("active_lab")
     /** The pre-labs title and relay settings in this file have been copied into lab 1. */
     val labsAdopted = booleanPreferencesKey("labs_adopted")
@@ -166,6 +168,7 @@ class SettingsRepository(private val context: Context, private val labs: LabDao)
             p[K.refresh] = s.refreshSeconds
             p[K.layout] = s.layout.name
             p[K.multiLab] = s.multiLab
+            p[K.phoneBackup] = s.phoneBackup
             p[K.confirmActions] = s.confirmActions
             p[K.haptics] = s.haptics
             p[K.appLock] = s.appLock
@@ -199,6 +202,7 @@ class SettingsRepository(private val context: Context, private val labs: LabDao)
             metricOrder = this[K.metricOrder]?.let(::metricList) ?: d.metricOrder,
             metricHidden = this[K.metricHidden]?.let(::metricList)?.toSet() ?: d.metricHidden,
             multiLab = this[K.multiLab] ?: d.multiLab,
+            phoneBackup = this[K.phoneBackup] ?: d.phoneBackup,
             activeLabId = this[K.activeLab] ?: d.activeLabId,
             confirmActions = this[K.confirmActions] ?: d.confirmActions,
             haptics = this[K.haptics] ?: d.haptics,

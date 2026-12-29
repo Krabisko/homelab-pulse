@@ -46,6 +46,12 @@
         <activity android:name=".ui.DiscoverActivity" android:exported="false" />
         <activity android:name=".ui.ActionsActivity" android:exported="false" />
         <activity android:name=".ui.GuestsActivity" android:exported="false" />
+        <!-- Phone backup add-on: DUMP keeps other apps out; adb shell holds it. Disabled unless built with the add-on. -->
+        <activity
+            android:name=".ui.PhoneBackupActivity"
+            android:enabled="@bool/phone_backup"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
 
         <receiver
             android:name=".widget.StatusWidgetReceiver"

@@ -182,3 +182,16 @@ class ActionsActivity : ComponentActivity() {
         fun intent(from: android.content.Context, id: Long) = Intent(from, ActionsActivity::class.java).putExtra(ID, id)
     }
 }
+
+/** Opened only by the PC over adb (the manifest requires DUMP), which hands over the pairing token here. */
+class PhoneBackupActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val token = intent.getStringExtra("token")
+        if (savedInstanceState == null && token != null && token.matches(Regex("[0-9a-f]{64}"))) {
+            runCatching { container.secrets.put(app.pulse.homelab.net.PhoneLink.SECRET, token.toByteArray()) }
+        }
+        setContent { PulseTheme { AppLock(container) { app.pulse.homelab.ui.phone.PhoneBackupScreen(container) } } }
+    }
+}

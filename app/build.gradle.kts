@@ -15,6 +15,8 @@ android {
         targetSdk = 37
         versionCode = 13
         versionName = "1.2.0"
+        // Phone backup add-on: only in builds made with -Ppulse.phoneBackup=true (it needs the private desktop app).
+        resValue("bool", "phone_backup", providers.gradleProperty("pulse.phoneBackup").orNull.toBoolean().toString())
     }
 
     // Play upload key: set PULSE_KEYSTORE, PULSE_KEYSTORE_PASSWORD, PULSE_KEY_ALIAS, PULSE_KEY_PASSWORD. Without them the release is debug-signed (sideload).
@@ -35,7 +37,7 @@ android {
         }
     }
     sourceSets.getByName("main").assets.srcDir("../docs/legal")
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; resValues = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 

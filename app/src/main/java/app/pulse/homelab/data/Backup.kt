@@ -19,7 +19,7 @@ object Backup {
      * labs, so its settings copy (which holds the relay of the lab that was active when it was made) must not overwrite this lab's.
      */
     fun restoredSettings(f: BackupFile, cur: AppSettings, activeLab: Lab?): AppSettings {
-        val restored = f.settings.copy(appLock = cur.appLock, activeLabId = cur.activeLabId, multiLab = cur.multiLab || f.settings.multiLab || f.labs.size > 1)
+        val restored = f.settings.copy(appLock = cur.appLock, phoneBackup = cur.phoneBackup, activeLabId = cur.activeLabId, multiLab = cur.multiLab || f.settings.multiLab || f.labs.size > 1)
         return if (f.version >= 2 && activeLab != null) restored.withLab(activeLab) else restored
     }
 

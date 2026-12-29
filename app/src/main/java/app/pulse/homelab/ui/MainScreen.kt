@@ -76,6 +76,7 @@ import app.pulse.homelab.ui.dashboard.DashboardScreen
 import app.pulse.homelab.ui.dashboard.DashboardViewModel
 import app.pulse.homelab.ui.insights.AlertsScreen
 import app.pulse.homelab.ui.insights.AnalyticsScreen
+import app.pulse.homelab.ui.phone.PhoneBackupScreen
 import app.pulse.homelab.ui.settings.SettingsScreen
 import kotlinx.coroutines.delay
 
@@ -83,6 +84,7 @@ private enum class Tab(val label: String, val icon: Int) {
     DASHBOARD("Dashboard", R.drawable.ic_dashboard),
     ALERTS("Alerts", R.drawable.ic_notifications),
     ANALYTICS("Analytics", R.drawable.ic_monitoring),
+    PHONE("Backup", R.drawable.ic_phone_backup),
     SETTINGS("Settings", R.drawable.ic_settings),
 }
 
@@ -109,8 +111,11 @@ fun MainScreen(
             }
         }
     }
+    val showPhone = state.settings.phoneBackup && androidx.compose.ui.res.booleanResource(R.bool.phone_backup)
+    val tabs = Tab.entries.filter { it != Tab.PHONE || showPhone }
+    val current = if (tab == Tab.PHONE.ordinal && !showPhone) 0 else tab
     // Back from another tab returns to the dashboard instead of leaving the app.
-    androidx.activity.compose.BackHandler(tab != 0) { tab = 0 }
+    androidx.activity.compose.BackHandler(current != 0) { tab = 0 }
     val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // In landscape the pill sits at the left edge, after any cutout or system bar there.
     val startInset = WindowInsets.safeDrawing.asPaddingValues().calculateLeftPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
@@ -121,7 +126,7 @@ fun MainScreen(
     val growSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedContent(
-            targetState = tab,
+            targetState = current,
             // Material "fade through" for top-level destinations: the old page fades out fast, then the new one
             // fades in while growing slightly from 92%. No slide, so nothing implies an order between tabs.
             transitionSpec = {
@@ -146,6 +151,7 @@ fun MainScreen(
                     )
                     Tab.ALERTS -> AlertsScreen(c, state, onEditServer)
                     Tab.ANALYTICS -> AnalyticsScreen(c, state, onEditServer)
+                    Tab.PHONE -> PhoneBackupScreen(c)
                     Tab.SETTINGS -> SettingsScreen(c, onOpenHelp, onOpenPage = { ctx.startActivity(SettingsPageActivity.intent(ctx, it)) })
                 }
             }
@@ -155,14 +161,14 @@ fun MainScreen(
             modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(start = 12.dp),
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
-            Tab.entries.forEachIndexed { i, t -> PillItem(tab == i, t.label, t.icon, showLabel = false) { tab = i } }
+            tabs.forEach { t -> PillItem(current == t.ordinal, t.label, t.icon, showLabel = false) { tab = t.ordinal } }
         } else HorizontalFloatingToolbar(
             expanded = true,
             modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(bottom = 12.dp),
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
             // The selected tab shows its name; the highlight and the label grow and fade as the selection moves.
-            Tab.entries.forEachIndexed { i, t -> PillItem(tab == i, t.label, t.icon, showLabel = true) { tab = i } }
+            tabs.forEach { t -> PillItem(current == t.ordinal, t.label, t.icon, showLabel = true) { tab = t.ordinal } }
         }
     }
 }

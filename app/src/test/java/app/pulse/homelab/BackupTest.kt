@@ -86,7 +86,8 @@ class BackupTest {
         val labA = app.pulse.homelab.data.Lab(id = 2, name = "Cabin", relayHost = "10.1.0.2")
         val v2 = BackupFile(settings = AppSettings(appLock = false, activeLabId = 1, relayHost = "192.168.1.2", themeMode = app.pulse.homelab.data.ThemeMode.DARK),
             servers = emptyList(), labs = listOf(app.pulse.homelab.data.Lab(id = 1, name = "Home"), labA))
-        val r = app.pulse.homelab.data.Backup.restoredSettings(v2, cur, labA)
+        val r = app.pulse.homelab.data.Backup.restoredSettings(v2, cur.copy(phoneBackup = true), labA)
+        assertEquals(true, r.phoneBackup) // a restored file never switches the add-on off or on
         assertEquals(true, r.appLock); assertEquals(2L, r.activeLabId); assertEquals(true, r.multiLab) // two labs in the file
         assertEquals("10.1.0.2", r.relayHost); assertEquals("Cabin", r.title)
         assertEquals(app.pulse.homelab.data.ThemeMode.DARK, r.themeMode)

@@ -337,6 +337,13 @@ fun SettingsScreen(
                 }
                 Switch(checked = cur.multiLab, onCheckedChange = { updateNow { copy(multiLab = it) } })
             }
+            if (androidx.compose.ui.res.booleanResource(app.pulse.homelab.R.bool.phone_backup)) Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Phone backup", style = MaterialTheme.typography.bodyLarge)
+                    Hint("Adds a Backup tab that copies this phone's files to your PC over USB. Needs Pulse Desktop and USB debugging.")
+                }
+                Switch(checked = cur.phoneBackup, onCheckedChange = { updateNow { copy(phoneBackup = it) } })
+            }
             if (cur.multiLab) {
                 Hint("Title and Wake and relay edit the homelab marked active. Tap a homelab to make it active.")
                 Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) { labs.forEach { lab ->
