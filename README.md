@@ -22,18 +22,20 @@ Status is checked every 30 seconds while the app is open, when you tap refresh o
 
 ## Versions
 
-`master` is the latest release (1.1.1, tag `v1.1.1`). The `1.0` branch is the earlier 1.0.0-beta line.
+The latest release is 1.1.1 (tag `v1.1.1`); `master` has newer, unreleased changes (1.2.0). The `1.0` branch is the earlier 1.0.0-beta line.
 
 ## Build
 
 Requires the Android SDK at `~/Android/Sdk` (platform 37, build-tools 37). JDK 21+ runs Gradle.
 
 ```bash
+git clone https://github.com/Krabisko/homelab-pulse.git
+cd homelab-pulse
 ./gradlew testDebugUnitTest assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`./gradlew assembleRelease` builds a minified APK, signed with the debug key, for sideloading. `./gradlew bundleRelease` makes the Play bundle, see [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
+`./gradlew assembleRelease` builds a minified APK, signed with the debug key, for sideloading. Each computer has its own debug key, so an APK built elsewhere cannot update yours: Android makes you uninstall first, which erases the app's data, and backups do not contain keys or tokens. `./gradlew bundleRelease` makes the Play bundle, see [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
 
 ## Set up
 
@@ -41,6 +43,6 @@ Open the app and tap **?** (Setup and help). It gives you one script to paste on
 
 ## Legal
 
-MIT licensed ([LICENSE](LICENSE)). [Privacy Policy](docs/legal/PRIVACY.md), [Terms of Service](docs/legal/TERMS.md), [open-source notices](docs/legal/NOTICES.md): also in the app under **? → Legal**. The setup scripts change your machines: read them first. Not affiliated with Proxmox, TrueNAS, OPNsense or WireGuard. Google Play steps: [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
+MIT licensed ([LICENSE](LICENSE)). [Privacy Policy](docs/legal/PRIVACY.md), [Terms of Service](docs/legal/TERMS.md), [open-source notices](docs/legal/NOTICES.md): also in the app under **? → Legal**. The setup scripts change your machines: read them first. Not affiliated with Proxmox, TrueNAS, OPNsense, Pi-hole, Jellyfin, Plex, Home Assistant, Sonarr, Radarr, Termux or WireGuard.
 
-Feedback: krabiskogit@gmail.com
+Bugs and ideas: [GitHub Issues](../../issues). Private contact: krabiskogit@gmail.com
