@@ -1,5 +1,9 @@
 # Homelab Pulse
 
+![Homelab Pulse on Android](docs/showcase.webp)
+
+[Watch the full video](../../releases/latest)
+
 An Android 12+ app (Material 3 Expressive, Material You colors, Material Symbols icons) for watching and controlling a homelab:
 
 - shows whether your machines are up: system `ping`, falling back to a TCP port check, as tiles or a host tree
